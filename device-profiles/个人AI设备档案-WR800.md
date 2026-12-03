@@ -77,7 +77,8 @@
 | `wr800/mcp_server.py` | **MCP Server**（标准 JSON-RPC 2.0，stdio + HTTP 双传输） | 32 项回归 + stdio 实测通过 |
 | `wr800/MCP.md` | MCP 使用/接入/部署文档（PVE/Docker/systemd） | 完成 |
 | `wr800/Dockerfile` / `wr800-mcp.service` | 容器与 systemd 部署文件 | 完成 |
-| `micromcp/` | **原生 C 版 MicroMCP**（模块化：mcp_core 协议层 + wr800_backend 设备层 + main；67KB 静态 ARM，stdio+HTTP，14 工具，参数解析完整） | native 17/17 + 客户端兼容 32/32 + qemu-arm 实跑通过；实机权限待验证 |
+| `micromcp/` | **原生 C 版 MicroMCP**（mcp_core 协议层 + wr800_backend 设备层；21 工具含 7 个网络能力，SO_BINDTODEVICE 网卡隔离，Token 轮换） | 真机自启动 + LAN 直连 + 58 项回归通过 |
+| `uplink/` | **Uplink Manager**（三模式/状态机/wpa_mini STA/NAT/7 个网络工具控制端） | 真机自启动+自动连接+NAT+错误密码+重启验证；蜂窝回退待 SIM |
 
 **架构**：设备零改动 → bridge.py（跑在家里的服务器，密码只留这里）→ HA / MQTT / AI Agent / 短信转发；延迟丢包由外部节点测。
 
