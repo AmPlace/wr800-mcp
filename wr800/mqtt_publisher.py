@@ -184,7 +184,7 @@ def publish_discovery(client, base_topic, prefix="homeassistant"):
             "uniq_id": "wr800_{}".format(key),
             "name": name,
             "stat_t": status_topic,
-            "val_tpl": "{{ value_json.{} | default('unknown') }}".format(key),
+            "val_tpl": "{{ value_json." + key + " | default('unknown') }}",
             "avty_t": avail_topic,
             "pl_avail": "online",
             "pl_not_avail": "offline",

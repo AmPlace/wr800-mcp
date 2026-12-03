@@ -55,10 +55,10 @@ def main():
         check("get auto", ctl("MODE_GET").get("mode") == "auto")
 
         # profiles 凭据脱敏
-        check("profile add", ctl("PROFILE_ADD","TestNet","TEST_PSK_PLACEHOLDER").get("ok") is True)
+        check("profile add", ctl("PROFILE_ADD","TestNet","DUMMY_VALUE").get("ok") is True)
         profs = ctl("PROFILES")
         check("profile listed", len(profs) == 1 and profs[0]["ssid"] == "TestNet", profs)
-        check("psk not leaked", "TEST_PSK_PLACEHOLDER" not in json.dumps(profs) and profs[0].get("psk_set") == 1, profs)
+        check("psk not leaked", "DUMMY_VALUE" not in json.dumps(profs) and profs[0].get("psk_set") == 1, profs)
         check("profile del", ctl("PROFILE_DEL","TestNet").get("ok") is True)
         check("profile empty", len(ctl("PROFILES")) == 0)
 

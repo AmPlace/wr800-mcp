@@ -113,6 +113,7 @@ def main():
     check("discovery has uniq/state/avail/dev",
           all(k in cfg for k in ("uniq_id","stat_t","val_tpl","avty_t","pl_avail","pl_not_avail","dev")))
     check("discovery retain all", all(r for _,_,r in cc.sent))
+    check("val_tpl double braces", all(t[1]["val_tpl"].startswith("{{ value_json.") and t[1]["val_tpl"].endswith("}}") for t in cc.sent), cc.sent[0][1]["val_tpl"])
 
     c.disconnect(); stop.set(); ls.close()
     print("\n结果: {} passed, {} failed".format(PASS, FAIL))
