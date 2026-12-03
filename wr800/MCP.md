@@ -180,3 +180,22 @@ WR800 设备（原厂固件，零改动）
 ```
 
 三者共享 bridge 的缓存、脱敏与两段确认，行为一致。
+
+## 局域网访问（第六阶段，真机验证）
+
+设备上 MicroMCP 绑定 `192.168.100.1:8082`（LAN 地址，非 0.0.0.0），连上 WR800 热点的设备可直连，无需 ADB/forward：
+
+```bash
+curl -X POST http://192.168.100.1:8082/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <你的token>' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wr800_status","arguments":{}}}'
+```
+
+**安全边界**：
+- 明文 HTTP，仅限可信局域网；不要暴露到公网/蜂窝侧
+- 严格 Bearer token 鉴权（token 不入库、不写日志）
+- 默认只读；绑定 LAN 地址隔离蜂窝 WAN
+- 需要不可信网络时用外部 TLS 反向代理
+
+详见 `research/17-安全局域网访问记录.md`（在 wr800-mcp 仓库）。
