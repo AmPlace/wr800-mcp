@@ -1,0 +1,68 @@
+# WR800 测试矩阵与证据
+
+> 证据等级：**真机实测** / 模拟测试 / 静态发现 / 待验证 / 已否定。
+> 无 SIM 的通信类测试一律标待验证，不用模拟结果代替。
+
+## 1. 离线回归（模拟测试，全部通过）
+
+| 测试脚本 | 覆盖 | 结果 |
+|---|---|---|
+| `micromcp/test_micromcp.py` | MicroMCP stdio/HTTP/工具/写授权 | 17/17 |
+| `micromcp/test_client_compat.py` | 标准 MCP 客户端完整会话 | 32/32 |
+| `micromcp/test_http_auth.py` | Bearer 鉴权/Content-Length/半开连接/GET 路由 | 9/9 |
+| `uplink/test_uplink.py` | Uplink 控制协议/模式/profile/凭据脱敏 | 16/16 |
+| `wr800/test_mqtt.py` | MQTT LWT/retain/Discovery/实体表 | 12/12 |
+| `wr800/test_bridge.py` | Python bridge 7 端点 | 23/23 |
+| `wr800/test_mcp.py` | Python MCP 传输 | 32/32 |
+| **合计** | | **141/141** |
+
+## 2. 真机实测（2026-12-03）
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 设备识别/版本 | cr_version/wa_version/hw_version 正确 | proc_get 只读 |
+| debug 入口/root | cmd=SysCtlUtil 纠正后 → 0581 → ADB uid=0 | research/14 |
+| MicroMCP 自启 | 多次重启进程 1 个、监听 192.168.100.1:8082 | research/14/18 |
+| 网卡隔离 | lo 源连 8082 失败、LAN 200、SO_BINDTODEVICE | research/18 |
+| Token 轮换 | 旧 401 / 新 200 | research/18 |
+| 持久化 | 两次重启 userdata 文件保留、md5 一致 | research/14 |
+| path_sh 自启 | 4 次重启自动运行、防重复 | research/16 |
+| Wi-Fi STA | wlan0-vxd DHCP 192.168.1.170、ping 网关通 | research/19 |
+| AP+STA 并发 | wlan0 AP + wlan0-vxd STA 同时 UP | research/19 |
+| WISP NAT | br0 源经 NAT 上网、DNS 通 | research/19 |
+| 原厂服务重置 | 重启清空 NAT/路由 → 需自启重配 | research/19 |
+| uplink 三模式/自动连接 | wifi-only + profile → 自动连、NAT 装、8 次稳定 | research/20 |
+| NAT 清理 | cellular-only → forward=0/masq=0 | research/20 |
+| 错误密码 | 连接失败但系统稳定、有限重试 | research/20 |
+| 配置持久化 | 重启后 mode/profiles 保留、600 权限 | research/20 |
+| MCP 写授权 | mode_set 无 --allow-write 被拒 | research/20 |
+| 长稳 | uptime 9778s（~2.7h）无重启 | 本阶段实测 |
+| 资源 | MicroMCP RSS 120KB / uplink 112KB / CPU 0:00 | 本阶段实测 |
+| 无 SIM 状态 | sms_capacity 返回 0、接口正常 | 本阶段实测 |
+
+## 3. 静态发现（非实测）
+
+- 299 cmd / 90 goformId / 能力开关（原厂 JS 静态提取）
+- IMS 字段：`SMS_OVER_IP=1`、`NET_IMS_CAP=0`、`G_IMS_CMGF=0`、`IMS_APN=`（空）、`cvmod_ims=3`、`IMS_REG_EXPIRES=600000`
+- zte_mifi IMS AT：`AT+CEREG`、`AT+ZIMSAMRW`、`AT+CSMS=1`、`FD*_VOLTE_TO_ATCTL`；**无 IMS 注册查询 AT、无 Web IMS 接口**
+- 参考项目 zxic-chnct-ims 用 `goformId=EXECUTE_AT_COMMAND`（本机 93 项表无此 goform → 不适用）
+- 归档规范日志（Downloads）为历史补录，非原始证据；以本档案 + Git 为准
+
+## 4. 待验证（有 SIM 后必须真机验收）
+
+| 能力 | 阻塞原因 | 验收条件 |
+|---|---|---|
+| 三网识卡/LTE 注册 | 无可用 SIM | 插移动/联通/电信卡 |
+| IMS 注册状态 | 无 SIM + 应用侧无查询接口 | 有效 SIM + 可观测注册 |
+| SMS 实际收发（蜂窝 + SMS-over-IP） | 无 SIM | 实收实发短信 |
+| Wi-Fi 上网期间同时收短信 | 无 SIM | WISP 连接 + SIM 驻网 |
+| 蜂窝自动回退（Auto） | 无 SIM | Wi-Fi 断 → 蜂窝接管 |
+| VoLTE 通话 | 无 SIM + 无语音接口 | 单独验收，不与短信混 |
+| Wi-Fi 热点客户端直连 MCP | 测试时 Mac Wi-Fi 未连 WR800 热点 | 连 daxigua_mifi 后访问 :8082 |
+
+## 5. 已否定
+
+- 旧 WR800 V1.1 的 `SET_DEVICE_MODE` POST 法：本机 V1.2 不适用（实测 failure + 公开原文佐证）
+- 本机存在 AT-over-Web goform：否（93 项表无）
+- Web 层存在 IMS 状态接口：否
+- `zxic-chnct-ims` 可直接在 WR800 用：否（依赖本机不存在的 EXECUTE_AT_COMMAND）

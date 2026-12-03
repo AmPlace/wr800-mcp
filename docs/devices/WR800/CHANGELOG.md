@@ -1,0 +1,90 @@
+# WR800 变更日志（按时间追加，不删旧记录）
+
+> 模板：`## 日期 · 阶段N：标题` + 目标/环境/已实现/修改文件/接口/测试/踩坑/决策/回滚/后续/Git commit。
+> 证据等级：原厂实现 / 静态发现 / 模拟测试 / 真机实测 / 待验证 / 已否定。
+
+---
+
+## 2026-12-03 · 阶段一：设备识别与原厂 API 探索
+
+- **目标**：认识设备，不改固件。
+- **环境**：WR800 MZ32SA，固件 P42U14 W_03_20230926，Wi-Fi + USB NCM。
+- **已实现**：只读 API 摸清（zxic_web_new；299 cmd / 90 goformId / 20 能力开关）；平台判定 ZX297520V3（固件串 + USB 19d2:1557 + SDK）；接口速查。
+- **修改文件**：无设备修改；产物 `WR800-第一阶段报告.md`、`derived/api/inventory.json`。
+- **接口**：`/reqproc/proc_get`（读）、`/reqproc/proc_post`（写）；登录 Base64 密码。
+- **测试**：真机只读查询；搜网返回三家 PLMN（≠ 可注册）。
+- **踩坑**：`goformId=SysCtlUtil` 误用（实为 cmd 参数，阶段五纠正）；联通外置卡未识别。
+- **决策**：不刷机、只读优先。
+- **回滚**：无修改。
+- **证据**：静态发现 + 真机只读。
+
+## 2026-12-03 · 阶段二：固件获取与逆向
+
+- **目标**：拿到本机精确固件与可恢复副本。
+- **已实现**：GitLab `ZX7520v3_Firmwares/xinxun-mifi/MZ32S` 找到精确分支；解包 rootfs（goahead/zte_mifi/libatutils）；确认 SDK 串与本机一致。
+- **修改文件**：无设备修改；`derived/refs/WR800-stock/`、`固件获取报告.md`。
+- **测试**：文件哈希对比；共享 firmware 仓库 commit `2a9c0349c888e4e4bee0f07a73e198a413eb8fea`。
+- **决策**：公开固件仅作对照，不能当本机独有备份（阶段五补做本机备份）。
+
+## 2026-12-03 · 阶段三：能力评估与 MCP
+
+- **目标**：评估可编程能力，开发 MCP。
+- **已实现**：Python WR800 Bridge（HTTP :8080）、Python MCP Server（stdio/HTTP，14 工具）、原生 C MicroMCP 雏形（协议层/设备层分离）。
+- **修改文件**：`wr800/*`、`micromcp/*`。
+- **测试**：mock 回归（17/17）、客户端兼容（32/32）、QEMU（非真机）。
+- **证据等级**：模拟测试（此阶段 C 版未在真机运行）。
+
+## 2026-12-03 · 阶段四：Root 获取与 MicroMCP 真机运行
+
+- **目标**：获得本机执行权限并跑 MicroMCP。
+- **已实现**：纠正参数名 `cmd=SysCtlUtil&action=System_MODE&debug_enable=1` → debug 模式 → USB 0581 → ADB 无鉴权 root（`uid=0`）；MicroMCP 真机 push + stdio/HTTP 验证；三段排错修复栈溢出/HTTP 头分隔/sizeof 指针。
+- **测试**：真机 root、stdio、HTTP、RSS 104-136KB；多次重启。
+- **修改文件**：`micromcp/*`。
+- **Git**：`76876fc`（root + 真机验证）、`8f8dda4`（栈/头修复）。
+- **证据等级**：真机实测。
+
+## 2026-12-03 · 阶段五：持久化自启动
+
+- **目标**：开机自启，不依赖 Mac/ADB。
+- **已实现**：本机完整 MTD 备份（Mac `backup/`，含敏感数据不入库）；`path_sh` 指向 `/mnt/userdata/sbin` + 自定义 global.sh（防重复/有限重试/日志限大小/loopback+token）；4 次重启验证。
+- **回滚**：`nv set path_sh=/sbin`。
+- **Git**：`fd05bdd`（方案评估）、`f4b18f9`（实施 + 4 次重启）。
+- **证据等级**：真机实测（备份 SHA256、重启 boot_id 变化）。
+
+## 2026-12-03 · 阶段六：安全局域网访问
+
+- **目标**：LAN 设备直连 MCP，不暴露公网。
+- **已实现**：绑 `192.168.100.1:8082` + `SO_BINDTODEVICE br0`（网卡级隔离）；Bearer 严格解析；HTTP 加固（超时/长度/GET 路由）；Token 轮换（旧值失效）。
+- **测试**：无 forward LAN 直连 200；无/错/body token 401；lo 源隔离、LAN 正常；两次重启。
+- **Git**：`af2abb3`、`4271b02`、`165038b`、`3fa4fe7`。
+- **踩坑**：绑定 LAN IP ≠ 绑网卡 → 补 SO_BINDTODEVICE；文档曾泄漏 token → 轮换 + 全文档脱敏。
+- **证据等级**：真机实测。
+
+## 2026-12-03 · 阶段七：双上行网络管理器
+
+- **目标**：Wi-Fi + 蜂窝统一管理。
+- **已实现**：`uplink-manager`（三模式/状态机/探测/NAT/配置持久化），复用 wpa_mini one-shot（无 WebUI）；MicroMCP 扩展至 21 工具（+7 网络工具）。
+- **关键决策**：Unix DGRAM socket 在本机 sendto 回复失败 → 改 TCP 127.0.0.1:18629。
+- **测试**：自启、自动连接、NAT 安装/清理、错误密码稳定、配置持久化、MCP 写授权、恢复原厂。
+- **Git**：`179479e`（管理器）、`86d4d50`（7 工具）。
+- **待验证**：蜂窝自动回退、混合短信（无 SIM，明确标记 unverified-no-sim）。
+- **证据等级**：真机实测（大部分）/ 待验证（回退）。
+
+## 2026-12-03 · 阶段八：架构收敛、HA 集成、IMS 研究与建档
+
+- **目标**：收敛职责、补 HA MQTT Discovery、IMS 只读研究、建立长期档案。
+- **已实现**：
+  - 审查全实现（Python/C/Git/阶段记录），识别冗余与 bug。
+  - 修高危 bug：MicroMCP b64/g_va 越界、uplink SCAN 空壳/`killall udhcpc` 全局杀伤/凭据注入。
+  - MQTT publisher 补 Discovery + LWT + retain + 断线重连（单文件增量，不建 C 守护）；HA yaml 修 RSRP 错配与静态令牌缺陷。
+  - IMS 只读静态研究（NV 字段 + zte_mifi 交叉引用 + 参考项目）。
+  - 建立 `docs/devices/WR800/` 档案；归档规范写入 AGENTS.md。
+- **测试**：全离线 141 项通过；真机资源 RSS 120/112KB、uptime 9778s。
+- **修改文件**：见下方 Git 提交。
+- **决策**：MQTT Discovery 优先；Python MCP 保留为备用；不重写稳定底层；不冒充实测。
+- **待验证**：三网 IMS/短信/VoLTE/蜂窝回退（需 SIM）。
+- **Git**：本阶段提交见文末追加。
+
+---
+
+> 后续阶段在此追加，不删改上述历史。更正旧结论以「更正」条目追加并注明依据。

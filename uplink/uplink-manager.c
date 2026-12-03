@@ -207,7 +207,6 @@ static void restore_cellular(void) {
     remove_wifi_uplink();
     /* 停 wpa_mini 引擎（若由管理器启动）*/
     system("kill $(cat /tmp/wpa_mini.pid 2>/dev/null) 2>/dev/null");
-    system("killall udhcpc 2>/dev/null");
     system("ip addr flush dev wlan0-vxd 2>/dev/null");
     system("rm -f /tmp/wpa_mini.status 2>/dev/null");
     ST.sta_connected=0; ST.sta_ip[0]=ST.sta_ip[1]=ST.sta_ip[2]=ST.sta_ip[3]=0;
@@ -216,15 +215,24 @@ static void restore_cellular(void) {
 }
 
 /* ---------- wifi connect via wpa_mini ---------- */
+/* shell 单引号转义 */
+static void sh_escape(const char *in, char *out, int cap) {
+    int o=0; for(const char*p=in;*p&&o<cap-5;p++){
+        if(*p=='\''){out[o++]='\'';out[o++]='\\';out[o++]='\'';out[o++]='\'';}
+        else out[o++]=*p;
+    } out[o]=0;
+}
 static int wifi_connect(const profile_t *pr, int share_nat) {
     char cmd[BUF];
     /* 用 one-shot + -F 保活；-N 共享(隐含-M)；凭据仅在此命令行，短时可见 */
+    char ess[MAX_SSID*4], pskbuf[MAX_PSK*4];
+    sh_escape(pr->ssid,ess,sizeof(ess)); sh_escape(pr->psk,pskbuf,sizeof(pskbuf));
     snprintf(cmd,sizeof(cmd),
         "kill $(cat /tmp/wpa_mini.pid 2>/dev/null) 2>/dev/null; "
-        "killall udhcpc 2>/dev/null; sleep 1; "
+        "sleep 1; "
         "printf '%%s\\n' '%s' > /tmp/wpa_mini.status; "
         "/mnt/userdata/wpa_mini -i wlan0-vxd -s '%s' -p '%s' %s -l %s/uplink-wpa.log -F >/dev/null 2>&1 &",
-        pr->ssid, pr->ssid, pr->psk, share_nat?"-N":"", CFG_DIR);
+        ess, ess, pskbuf, share_nat?"-N":"", CFG_DIR);
     system(cmd);
     logmsg("wifi connect ssid=%s share=%d", pr->ssid, share_nat);
     return 0;
@@ -248,11 +256,9 @@ static void cmd_caps(char *b,int cap) {
           "\"auto_fallback\":\"unverified-no-sim\",\"capability\":\"mixed\"}");
 }
 static void cmd_scan(char *b,int cap) {
-    /* 触发 wpa_mini ctrl 扫描不可靠；返回最近扫描缓存（若存在）*/
-    int o=0; char out[BUF]={0};
-    run_cmd("cat /tmp/um_scan.txt 2>/dev/null", out, sizeof(out));
-    if(!out[0]) strcpy(out, "[]");
-    jsonf(b,&o,cap,"%s",out);
+    /* 系统 wpa ctrl 不响应且 wpa_mini one-shot 无持久扫描接口；
+       不返回空数组假装成功，明确标记不可用 */
+    snprintf(b,cap,"{\"available\":false,\"reason\":\"scan-not-available\",\"capability\":\"unverified\"}");
 }
 static void cmd_wifi_status(char *b,int cap) {
     int o=0; refresh_sta_state();

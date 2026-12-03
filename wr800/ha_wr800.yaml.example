@@ -1,0 +1,111 @@
+# WR800 → Home Assistant 集成示例（两种路径，优先 MQTT）
+# 放到 /config/packages/wr800.yaml；configuration.yaml 需启用 packages:
+#   homeassistant:
+#     packages: !include_dir_named packages/
+#
+# ============================================================
+# 路径 A（推荐）：MQTT Discovery —— 自动建实体，带在线/离线状态
+# ============================================================
+# 在中间节点运行（不是设备上）：
+#   python3 wr800/mqtt_publisher.py --broker <HA_MQTT_IP>:1883 \
+#       --bridge-url http://<BRIDGE_IP>:8080/api/status --discovery-prefix homeassistant
+# HA 的 MQTT 集成配置好 broker 后，11 个传感器自动出现：
+#   WAN IP / 网络类型 / 子网 / 运营商 / 信号格 / modem 状态 / PPP /
+#   电量 / 充电 / Wi-Fi AP / 固件版本
+# - 在线状态：wr800/status/status 主题 LWT（online/offline，retain）
+# - 状态过期：MQTT availability 自动把实体标 unavailable
+# - 不发布 lte_rsrp：该字段不在 bridge 白名单（research 审查确认），避免恒 0 假值
+# -  MQTT 只上报状态；控制仍走 bridge 的两段确认（见下）。
+# 采用路径 A 时，下面的 rest sensor 可全部删除。
+
+# ============================================================
+# 路径 B（备选）：REST 轮询 —— 当没有 MQTT broker 时使用
+# ============================================================
+# 架构：HA --REST--> bridge(:8080) --proc_get/post--> WR800
+# 适配层持有设备密码，HA 不直接接触设备。
+rest:
+  - resource: "http://WR800_BRIDGE:8080/api/status"
+    scan_interval: 60
+    timeout: 8
+    sensor:
+      - name: "WR800 WAN IP"
+        unique_id: wr800_wan_ip_rest
+        value_template: "{{ value_json.wan_ipaddr | default('unavailable') }}"
+        icon: mdi:ip-network
+
+      - name: "WR800 网络类型"
+        unique_id: wr800_network_type_rest
+        value_template: >-
+          {{ value_json.network_type | default('unavailable') }}
+          {%- if value_json.sub_network_type is defined %} / {{ value_json.sub_network_type }}{% endif %}
+
+      - name: "WR800 运营商"
+        unique_id: wr800_provider_rest
+        value_template: "{{ value_json.network_provider | default('unavailable') }}"
+
+      - name: "WR800 信号格"
+        unique_id: wr800_signalbar_rest
+        value_template: "{{ value_json.signalbar | default(0) | int }}"
+        unit_of_measurement: "格"
+
+      - name: "WR800 电量"
+        unique_id: wr800_battery_rest
+        value_template: "{{ value_json.battery_vol_percent | default(0) | int }}"
+        unit_of_measurement: "%"
+        device_class: battery
+
+      - name: "WR800 PPP 状态"
+        unique_id: wr800_ppp_rest
+        value_template: "{{ value_json.ppp_status | default('unavailable') }}"
+
+  # 短信容量（低频）
+  - resource: "http://WR800_BRIDGE:8080/api/sms/capacity"
+    scan_interval: 300
+    sensor:
+      - name: "WR800 短信已存"
+        unique_id: wr800_sms_used_rest
+        value_template: >-
+          {{ (value_json.sms_nv_rev_total | default(0) | int)
+            + (value_json.sms_sim_rev_total | default(0) | int) }}
+
+# ============================================================
+# 控制：发短信必须两段确认（preview → send），静态令牌无效
+# ============================================================
+# bridge 的 /api/sms/send 需要一次性的 confirm_token（由 /api/sms/send/preview 生成，
+# 120s 有效、绑定号码+正文）。rest_command 无法在单次调用内完成两段，
+# 因此不要在 HA 里写死令牌。推荐做法（二选一）：
+#
+#  1) 在中间节点用 shell_command 调 curl 完成两段（HA 只传 number/message）：
+#     shell_command:
+#       wr800_send_sms: >-
+#         /path/to/wr800/send_helper.sh "{{ number }}" "{{ message }}"
+#     （send_helper.sh 先 GET /preview 取 token 再 POST /send，token 不落 HA 配置）
+#
+#  2) 或经 HA 官方 MCP / MicroMCP 的 wr800_sms_send_preview + wr800_sms_send
+#     两个工具由 AI Agent 完成两段确认。
+#
+# 下面这个 rest_command 仅为占位示意，**不能直接使用**（静态令牌会被 bridge 拒绝）：
+# rest_command:
+#   wr800_send_sms_legacy:
+#     url: "http://WR800_BRIDGE:8080/api/sms/send"
+#     method: post
+#     payload: '{"number":"{{ number }}","message":"{{ message }}","confirm_token":"INVALID"}'
+
+# ============================================================
+# 新短信通知（需 bridge 侧主动推送；当前 bridge 未实现推送端点）
+# ============================================================
+# 注意：bridge.py 目前只提供查询端点，没有新短信 webhook 推送。
+# 该自动化保留为接口预留，**当前不会产生事件**。待 bridge 增加推送后再启用。
+# automation:
+#   - alias: "WR800 新短信通知"
+#     triggers:
+#       - trigger: webhook
+#         webhook_id: "WR800_BRIDGE"
+#         local_only: true
+#     actions:
+#       - action: notify.send_message
+#         data:
+#           title: "WR800 新短信"
+#           message: "{{ trigger.json.number }}: {{ trigger.json.message }}"
+
+# secrets.yaml（路径 A/B 均不需要；两段确认 token 一次性生成，不写入配置）
