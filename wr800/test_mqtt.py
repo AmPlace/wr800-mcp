@@ -107,12 +107,33 @@ def main():
         def __init__(self): self.sent=[]
         def publish(self,t,o,retain=False): self.sent.append((t,o,retain))
     cc = CapClient()
-    mp.publish_discovery(cc, "wr800/status", "homeassistant")
+    mp.publish_discovery(cc, "wr800/status", "wr800/status/availability", "homeassistant", "wr800", "WR800")
     check("discovery topics", len(cc.sent) == 11 and all(t.startswith("homeassistant/sensor/wr800_") for t,_,_ in cc.sent))
     cfg = cc.sent[0][1]
     check("discovery has uniq/state/avail/dev",
           all(k in cfg for k in ("uniq_id","stat_t","val_tpl","avty_t","pl_avail","pl_not_avail","dev")))
     check("discovery retain all", all(r for _,_,r in cc.sent))
+    # device_id 隔离：两台设备的 uniq_id / config topic 不冲突
+    cc2 = CapClient()
+    mp.publish_discovery(cc2, "wr800-b/status", "wr800-b/status/availability", "homeassistant", "wr800-b", "WR800-B")
+    ids1 = {obj["uniq_id"] for _,obj,_ in cc.sent}
+    ids2 = {obj["uniq_id"] for _,obj,_ in cc2.sent}
+    check("multi-device uniq_id isolated", ids1.isdisjoint(ids2))
+    topics1 = {t for t,_,_ in cc.sent}; topics2 = {t for t,_,_ in cc2.sent}
+    check("multi-device config topics isolated", topics1.isdisjoint(topics2))
+    check("device_id in identifiers", all(obj["dev"]["identifiers"]==["wr800"] for _,obj,_ in cc.sent))
+
+    # broker 用户名/密码进入 CONNECT 报文
+    c3 = mp.MqttTinyClient(client_id="t", will_topic=None, user="myuser", password="mypass")
+    cap3=[]; ls2=socket.socket(); ls2.bind(("127.0.0.1",0)); ls2.listen(1); p2=ls2.getsockname()[1]
+    def acc2():
+        try:
+            cn,_=ls2.accept();cn.settimeout(2);time.sleep(0.1);cap3.append(cn.recv(8192));cn.sendall(b"\x20\x02\x00\x00");cn.close()
+        except Exception: pass
+    threading.Thread(target=acc2,daemon=True).start()
+    c3.connect("127.0.0.1",p2); time.sleep(0.3)
+    cp = cap3[0] if cap3 else b""
+    check("broker user/pass in CONNECT", b"myuser" in cp and b"mypass" in cp and (cp[9]&0xC0)==0xC0, cp[:14].hex())
     check("val_tpl double braces", all(t[1]["val_tpl"].startswith("{{ value_json.") and t[1]["val_tpl"].endswith("}}") for t in cc.sent), cc.sent[0][1]["val_tpl"])
 
     c.disconnect(); stop.set(); ls.close()

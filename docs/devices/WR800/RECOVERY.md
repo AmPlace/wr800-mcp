@@ -68,7 +68,7 @@ adb shell 'rm -rf /mnt/userdata/uplink /mnt/userdata/micromcp /mnt/userdata/sbin
 - 阶段五：两次重启确认 userdata 文件保留（md5 一致）
 - 阶段六：Token 轮换、SO_BINDTODEVICE 绑定失败即退出（不降级）
 - 阶段七：RESTORE 验证 NAT 清零（masq=0）、profiles 清空、mode=cellular-only
-- 阶段八：全量回归 141/141；真机 uptime 9778s 长稳
+- 阶段八：全量回归 155/155；真机 uptime 9778s 长稳
 
 ## 5. 注意事项
 

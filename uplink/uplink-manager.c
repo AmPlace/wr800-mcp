@@ -6,7 +6,7 @@
  * - 三模式 cellular-only(默认) / wifi-only / auto
  * - 复用 wpa_mini STA 引擎，不实现 Wi-Fi 协议，不开无鉴权 WebUI
  * - 仅管理自身创建的 NAT/路由规则，不动原厂
- * - Unix DGRAM socket 控制接口 /tmp/uplink.sock
+ * - TCP loopback 控制接口 127.0.0.1:18629
  * - 固定缓冲、无第三方依赖、单线程状态机
  */
 #define _GNU_SOURCE
@@ -17,6 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -28,7 +29,6 @@
 #define CFG_DIR   "/mnt/userdata/uplink"
 #define MODE_FILE CFG_DIR "/mode"
 #define PROF_FILE CFG_DIR "/profiles.conf"
-#define SOCK_PATH "/tmp/uplink.sock"
 #define CTRL_PORT 18629
 #define LOG_FILE  CFG_DIR "/uplink.log"
 #define RUN_FILE  CFG_DIR "/uplink.pid"
@@ -55,6 +55,8 @@ typedef struct {
     char dns[128];          /* DHCP 动态 DNS（空格分隔） */
     char subnet[16];        /* 上游网段 前3段.0，用于冲突检测 */
     int conflict;           /* 上下游网段冲突标志 */
+    int saved_forward;      /* 进入 Wi-Fi 前的原厂 ip_forward，退出时恢复 */
+    int forward_saved;      /* saved_forward 是否有效 */
     char installed_gw[16];  /* 已安装默认路由的网关，检测续租/重连变化 */
     char sta_ssid[MAX_SSID];
     int nat_active;         /* manager installed MASQUERADE + forward + default route */
@@ -141,6 +143,9 @@ static void load_config(void) {
         fclose(f);
     }
     chmod(PROF_FILE, 0600);
+    /* 进程启动时的 ip_forward 视为原厂基线，退出 Wi-Fi 时恢复到此值 */
+    {char o[BUF]={0}; run_cmd("cat /proc/sys/net/ipv4/ip_forward 2>/dev/null",o,sizeof(o));
+     ST.saved_forward=atoi(o); ST.forward_saved=1;}
 }
 static void save_mode(void) {
     FILE *f=fopen(MODE_FILE,"w"); if(!f)return;
@@ -185,12 +190,31 @@ static void read_upstream_dns(void) {
         fclose(f);
     }
 }
+/* 读 br0 的 IPv4 地址与掩码（动态，不硬编码） */
+static int read_br0_net(unsigned int *ip, unsigned int *mask) {
+    char out[BUF]={0};
+    run_cmd("ip addr show dev br0 2>/dev/null", out, sizeof(out));
+    char *p=strstr(out,"inet "); if(!p)return -1;
+    p+=5; while(*p==' ')p++;
+    unsigned char a,b,c,d; int pref=24;
+    if(sscanf(p,"%u.%u.%u.%u/%d",&a,&b,&c,&d,&pref)!=4)return -1;
+    *ip=(a<<24)|(b<<16)|(c<<8)|d;
+    *mask= pref==0?0:(0xFFFFFFFFu << (32-pref));
+    return 0;
+}
 static void detect_conflict(void) {
-    /* 上游网段(前3段) == 本机 br0 网段(192.168.100.x) 则冲突 */
-    ST.conflict=0;
-    if(!ST.sta_connected) {ST.subnet[0]=0;return;}
+    /* CIDR 掩码感知：上下游网络地址在同一 /prefix 重叠即冲突，不再硬编码前3段 */
+    ST.conflict=0; ST.subnet[0]=0;
+    if(!ST.sta_connected) return;
     snprintf(ST.subnet,sizeof(ST.subnet),"%d.%d.%d.0",ST.sta_ip[0],ST.sta_ip[1],ST.sta_ip[2]);
-    if(ST.sta_ip[0]==192 && ST.sta_ip[1]==168 && ST.sta_ip[2]==100) ST.conflict=1;
+    unsigned int bip,bmask,sip,smask;
+    if(read_br0_net(&bip,&bmask)<0) return;
+    sip=(ST.sta_ip[0]<<24)|(ST.sta_ip[1]<<16)|(ST.sta_ip[2]<<8)|ST.sta_ip[3];
+    /* 上游前缀长度（默认24）；smask 由 sta_prefix 推导 */
+    int pref=ST.sta_prefix>0?ST.sta_prefix:24;
+    smask= pref==0?0:(0xFFFFFFFFu << (32-pref));
+    unsigned int smin_pref = smask<bmask?smask:bmask;   /* 用更宽松的掩码判重叠 */
+    if((bip & smin_pref)==(sip & smin_pref)) ST.conflict=1;
 }
 static void refresh_sta_state(void) {
     char out[BUF]={0};
@@ -227,44 +251,76 @@ static int wifi_online(void) {
     return 1;
 }
 
-/* 仅管理自身规则：用注释标记 UM-WR800 识别 */
-static void install_wifi_uplink(void) {
-    /* 等 DHCP 已给 wlan0-vxd IP 后：开转发 + MASQUERADE + 默认路由 */
-    system("echo 1 > /proc/sys/net/ipv4/ip_forward");
-    /* 本机 iptables 1.4.3.2 不支持 -C；用"先删一次再加"保证幂等。
-       精确规则（-s br0网段 -o wlan0-vxd -j MASQUERADE），原厂 MASQ 不同网段/接口不受影响。 */
-    system("iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE >/dev/null 2>&1");
-    system("iptables -t nat -A POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE");
-    if(ST.gw[0]){
-        char cmd[256];
-        snprintf(cmd,sizeof(cmd),"ip route replace default via %s dev wlan0-vxd 2>/dev/null",ST.gw);
-        system(cmd);
-    } else logmsg("WARN: no DHCP gateway yet, default route not set");
+/* ---------- NAT / 转发（仅管理自身规则） ---------- */
+/* 生成 br0 网段 CIDR 字符串（如 192.168.100.0/24），用于 MASQUERADE -s */
+static void br0_cidr(char *out, int cap) {
+    unsigned int ip=0,mask=0; int pref=24;
+    char buf[BUF]={0}; run_cmd("ip addr show dev br0 2>/dev/null",buf,sizeof(buf));
+    char *q=strstr(buf,"inet ");
+    if(q){ q+=5; unsigned char a,b,c,d; int pf;
+        if(sscanf(q,"%u.%u.%u.%u/%d",&a,&b,&c,&d,&pf)==5) pref=pf;
+        else if(sscanf(q,"%u.%u.%u.%u",&a,&b,&c,&d)==4) pref=24;
+        else {a=192;b=168;c=100;d=0;}
+        ip=a; /* 未用，占位 */
+        snprintf(out,cap,"%u.%u.%u.0/%d",a,b,c,pref);
+        return;
+    }
+    snprintf(out,cap,"192.168.100.0/24");  /* fallback：原厂默认 */
+}
+static void save_forward(void) {
+    char out[BUF]={0};
+    run_cmd("cat /proc/sys/net/ipv4/ip_forward 2>/dev/null",out,sizeof(out));
+    ST.saved_forward = atoi(out); ST.forward_saved=1;
+    logmsg("saved original ip_forward=%d",ST.saved_forward);
+}
+static void restore_forward(void) {
+    if(!ST.forward_saved) return;
+    char cmd[64]; snprintf(cmd,sizeof(cmd),"echo %d > /proc/sys/net/ipv4/ip_forward",ST.saved_forward);
+    system(cmd); ST.forward_saved=0;
+    logmsg("restored original ip_forward=%d",ST.saved_forward);
+}
+/* 安装自身 NAT/转发。返回 1=全部成功，0=有失败（不报假成功）。
+   默认路由由 wpa_mini 的 udhcpc 依据 DHCP router 写入，管理器不重复 ip route replace，
+   避免"自读自写"循环（P1-6）。 */
+static int install_wifi_uplink(void) {
+    if(ST.conflict){ logmsg("BLOCK: subnet conflict %s, skip NAT install",ST.subnet); return 0; }
+    if(!ST.gw[0]){ logmsg("WARN: no DHCP gateway yet, skip NAT install"); return 0; }
+    int ok=1, rc;
+    rc=system("echo 1 > /proc/sys/net/ipv4/ip_forward"); if(rc!=0){logmsg("FAIL ip_forward=1");ok=0;}
+    char cidr[32],cmd[512]; br0_cidr(cidr,sizeof(cidr));
+    /* 本机 iptables 不支持 -C：先删再加保证幂等，仅删自身精确规则 */
+    snprintf(cmd,sizeof(cmd),"iptables -t nat -D POSTROUTING -s %s -o wlan0-vxd -j MASQUERADE >/dev/null 2>&1; "
+             "iptables -t nat -A POSTROUTING -s %s -o wlan0-vxd -j MASQUERADE",cidr,cidr);
+    rc=system(cmd); if(rc!=0){logmsg("FAIL MASQUERADE add");ok=0;}
     snprintf(ST.installed_gw,sizeof(ST.installed_gw),"%s",ST.gw);
-    ST.nat_active = 1;
-    logmsg("wifi uplink installed (gw=%s dns=%s subnet=%s conflict=%d)",
-           ST.gw[0]?ST.gw:"none", ST.dns[0]?ST.dns:"none", ST.subnet, ST.conflict);
+    ST.nat_active = ok;
+    logmsg("wifi uplink install %s (gw=%s cidr=%s conflict=%d)",
+           ok?"OK":"PARTIAL", ST.gw, cidr, ST.conflict);
+    return ok;
 }
 static void remove_wifi_uplink(void) {
-    if(!ST.nat_active && !ST.sta_connected) return;
-    /* 只删管理器自己创建的精确规则，循环删净（历史重复规则也清掉），绝不清空原厂 */
+    if(!ST.nat_active && !ST.sta_connected && !ST.forward_saved) return;
+    char cidr[32],cmd[512]; br0_cidr(cidr,sizeof(cidr));
+    /* 只删自身精确规则，循环删净，绝不清空原厂 */
     for(int k=0;k<8;k++){
-        char chk[512];
-        run_cmd("iptables -t nat -S POSTROUTING 2>/dev/null | grep -c '^-A POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE'",chk,sizeof(chk));
+        snprintf(cmd,sizeof(cmd),"iptables -t nat -S POSTROUTING 2>/dev/null | grep -c '^-A POSTROUTING -s %s -o wlan0-vxd -j MASQUERADE'",cidr);
+        char chk[64]={0}; run_cmd(cmd,chk,sizeof(chk));
         if(atoi(chk)<1) break;
-        system("iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE 2>/dev/null");
+        snprintf(cmd,sizeof(cmd),"iptables -t nat -D POSTROUTING -s %s -o wlan0-vxd -j MASQUERADE 2>/dev/null",cidr);
+        system(cmd);
     }
-    system("iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -j MASQUERADE 2>/dev/null");
+    /* 默认路由由 udhcpc 写在 wlan0-vxd 上：停引擎后清该接口默认路由；
+       不恢复蜂窝路由（原厂网络事件会重建），避免越权重写原厂路由。 */
     system("ip route del default dev wlan0-vxd 2>/dev/null");
-    system("echo 0 > /proc/sys/net/ipv4/ip_forward");
-    ST.gw[0]=0; ST.installed_gw[0]=0;
-    ST.nat_active = 0;
-    logmsg("wifi uplink removed");
+    restore_forward();            /* 恢复原厂 ip_forward，而非硬写 0 */
+    ST.gw[0]=0; ST.installed_gw[0]=0; ST.nat_active=0;
+    logmsg("wifi uplink removed (forward restored)");
 }
+static void stop_wifi_engine(void);  /* 前向声明 */
 static void restore_cellular(void) {
     remove_wifi_uplink();
     /* 停 wpa_mini 引擎（若由管理器启动）*/
-    system("kill $(cat /tmp/wpa_mini.pid 2>/dev/null) 2>/dev/null");
+    stop_wifi_engine();
     system("ip addr flush dev wlan0-vxd 2>/dev/null");
     system("rm -f /tmp/wpa_mini.status 2>/dev/null");
     ST.sta_connected=0; ST.sta_ip[0]=ST.sta_ip[1]=ST.sta_ip[2]=ST.sta_ip[3]=0;
@@ -274,6 +330,32 @@ static void restore_cellular(void) {
 
 /* ---------- wifi connect via wpa_mini ---------- */
 /* shell 单引号转义 */
+/* 精确停止 wpa_mini 引擎与其 udhcpc：纯 C 遍历 /proc，按 cmdline 精确匹配
+   wlan0-vxd + 目标进程名，不依赖 pidfile、不 killall 原厂服务。 */
+static void kill_iface_procs(const char *name1, const char *name2) {
+    DIR *d=opendir("/proc"); if(!d)return;
+    struct dirent *de;
+    while((de=readdir(d))){
+        if(de->d_name[0]<'0'||de->d_name[0]>'9')continue;
+        char path[64],cmd[512]={0};
+        snprintf(path,sizeof(path),"/proc/%s/cmdline",de->d_name);
+        int fd=open(path,O_RDONLY); if(fd<0)continue;
+        ssize_t n=read(fd,cmd,sizeof(cmd)-1); close(fd);
+        if(n<=0)continue;
+        for(ssize_t i=0;i<n;i++) if(cmd[i]==0)cmd[i]=' ';
+        cmd[n]=0;
+        if(strstr(cmd,name1) && strstr(cmd,"wlan0-vxd") && strstr(cmd,name2)){
+            int pid=atoi(de->d_name);
+            if(pid>1 && pid!=getpid()){ kill(pid,SIGTERM);
+                logmsg("killed %s pid=%d",name1,pid); }
+        }
+    }
+    closedir(d);
+}
+static void stop_wifi_engine(void) {
+    kill_iface_procs("/mnt/userdata/wpa_mini", "-i");      /* wpa_mini 主进程 */
+    kill_iface_procs("udhcpc", "-i");                       /* 该接口的 DHCP 客户端 */
+}
 static void sh_escape(const char *in, char *out, int cap) {
     int o=0; for(const char*p=in;*p&&o<cap-5;p++){
         if(*p=='\''){out[o++]='\'';out[o++]='\\';out[o++]='\'';out[o++]='\'';}
@@ -286,14 +368,13 @@ static int wifi_connect(const profile_t *pr, int share_nat) {
     char ess[MAX_SSID*4], pskbuf[MAX_PSK*4];
     sh_escape(pr->ssid,ess,sizeof(ess)); sh_escape(pr->psk,pskbuf,sizeof(pskbuf));
     snprintf(cmd,sizeof(cmd),
-        "kill $(cat /tmp/wpa_mini.pid 2>/dev/null) 2>/dev/null; "
         "sleep 1; "
         "printf '%%s\\n' '%s' > /tmp/wpa_mini.status; "
         "/mnt/userdata/wpa_mini -i wlan0-vxd -s '%s' -p '%s' %s -l %s/uplink-wpa.log -F >/dev/null 2>&1 &",
         ess, ess, pskbuf, share_nat?"-N":"", CFG_DIR);
-    system(cmd);
-    logmsg("wifi connect ssid=%s share=%d", pr->ssid, share_nat);
-    return 0;
+    int rc=system(cmd);
+    logmsg("wifi connect ssid=%s share=%d rc=%d", pr->ssid, share_nat, rc);
+    return rc==0?0:-1;   /* 命令执行失败不报成功 (P1-9) */
 }
 
 /* ---------- control protocol ---------- */
@@ -362,16 +443,22 @@ static void state_machine(void) {
             }
             return;
         }
-        /* 已连接但未装 NAT，或 DHCP 网关变化（续租/重连）：重装 */
+        /* 网关消失：清自身默认路由（wpa_mini udhcpc 可能已删，确保清理），不再维持 NAT */
+        if (!ST.gw[0] && ST.installed_gw[0]) {
+            logmsg("gateway disappeared (was %s), clearing route/NAT", ST.installed_gw);
+            system("ip route del default dev wlan0-vxd 2>/dev/null");
+            ST.installed_gw[0]=0; ST.nat_active=0; ST.probe_fail=0;
+            return;
+        }
+        /* 未装 NAT，或 DHCP 网关变化（续租/重连）：重装自身 NAT。
+           默认路由由 wpa_mini udhcpc 依据 DHCP router 管理，管理器不写，消除自读自写。 */
         if (!ST.nat_active) install_wifi_uplink();
         else if (ST.gw[0] && strcmp(ST.gw, ST.installed_gw)) {
-            logmsg("gateway changed %s -> %s, updating default route", ST.installed_gw, ST.gw);
-            char cmd[256];
-            snprintf(cmd,sizeof(cmd),"ip route replace default via %s dev wlan0-vxd 2>/dev/null",ST.gw);
-            system(cmd);
-            snprintf(ST.installed_gw,sizeof(ST.installed_gw),"%s",ST.gw);
+            logmsg("gateway changed %s -> %s, reinstall NAT (route managed by udhcpc)",
+                   ST.installed_gw, ST.gw);
+            ST.nat_active=0; install_wifi_uplink();
         }
-        if (ST.conflict) logmsg("WARN: upstream subnet %s conflicts with br0", ST.subnet);
+        if (ST.conflict) logmsg("BLOCK: upstream subnet %s conflicts with br0 (NAT not installed)", ST.subnet);
 
         if (online) { ST.probe_ok++; ST.probe_fail=0; return; }
 

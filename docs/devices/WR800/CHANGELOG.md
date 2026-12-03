@@ -137,3 +137,16 @@
 - **恢复/回滚**：无变更（只读审查）。
 - **Git/证据**：审查报告 `docs/devices/WR800/reviews/2026-12-03-full-engineering-review.md`；基线 commit wr800-mcp `1dc2c3c`、micromcp `5a6d1fe`。
 
+---
+
+## 2026-12-03 · 阶段十：集中修复与验收
+
+- **目标**：按阶段九审查报告逐项修复，不扩大功能、不部署 HA/新服务。
+- **已修复**：P0×3（ASan/UBSan 复现→修复→无崩溃）、P1×11（进程清理/forward 恢复/去自读自写/CIDR/假成功/MQTT 鉴权/新鲜度/多设备/global.sh 缩短）、P2×11、部分 P3。
+- **已验证无需修复**：P1-1（RECOVERY 命令经原始证据确认正确，审查误判）、P2-2（能力状态属不同层级）、P2-11（默认部署带 token-file）。
+- **延后**：P2-9 配置注入（低影响）、P1-8 DNS 重载、P3 若干低影响项、需 SIM 蜂窝场景。
+- **测试**：155/155 + CIDR 6/6（归档 `docs/test-logs/2026-12-03-phase10-full-regression.txt`）；真机重启16/17、P0 不崩溃、token 隐藏、进程清理、NAT 幂等、工具一致性。
+- **部署**：MCP MD5 673760f6、uplink MD5 05a0960a；回退备份 `*.bak-pre-fix`。
+- **资源**：MCP RSS 92KB（修复前120）、uplink 104KB（修复前112）、CPU 0:00。
+- **重要真 bug**：`micromcp/build.sh` 原误用废弃单文件 `micromcp.c`，已改为模块化三文件；废弃文件加 DEPRECATED 头标注。
+- **Git/证据**：`research/24-阶段十修复与验收.md`；追踪矩阵按审查报告原编号。

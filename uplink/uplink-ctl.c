@@ -1,5 +1,5 @@
 /* uplink control client: uplink-ctl <CMD> [args...]
- * 通过 Unix DGRAM socket 与 uplink-manager 通信，打印响应。
+ * 通过 TCP loopback 127.0.0.1:18629 与 uplink-manager 通信，打印响应。
  */
 #include <stdio.h>
 #include <string.h>

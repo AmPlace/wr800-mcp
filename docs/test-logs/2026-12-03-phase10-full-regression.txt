@@ -1,0 +1,29 @@
+# 阶段十全量回归输出 2026-12-03
+基线: wr800-mcp 92cc0fa(审查) -> 本阶段修复
+
+===== micromcp/test_micromcp.py =====
+
+结果: 17 passed, 0 failed
+===== micromcp/test_client_compat.py =====
+
+结果: 32 passed, 0 failed
+===== micromcp/test_http_auth.py =====
+
+结果: 9 passed, 0 failed
+===== micromcp/test_memory_safety.py =====
+
+结果: 7 passed, 0 failed
+===== uplink/test_uplink.py =====
+
+结果: 18 passed, 0 failed
+===== wr800/test_mqtt.py =====
+
+结果: 17 passed, 0 failed
+===== wr800/test_bridge.py =====
+结果: 23 passed, 0 failed (mock WRITE_LOG 共 6 条)
+全部通过。
+===== wr800/test_mcp.py =====
+
+结果: 32 passed, 0 failed
+===== CIDR 算法 =====
+pass=6 fail=0

@@ -10,16 +10,17 @@
 | `micromcp/test_micromcp.py` | MicroMCP stdio/HTTP/工具/写授权 | 17/17 |
 | `micromcp/test_client_compat.py` | 标准 MCP 客户端完整会话 | 32/32 |
 | `micromcp/test_http_auth.py` | Bearer 鉴权/Content-Length/半开连接/GET 路由 | 9/9 |
+| `micromcp/test_memory_safety.py` | 三个 P0 恶意输入+合法输入（阶段十新增） | 7/7 |
 | `uplink/test_uplink.py` | Uplink 控制协议/模式/profile/凭据脱敏/动态字段 | 18/18 |
-| `wr800/test_mqtt.py` | MQTT LWT/retain/Discovery/实体表/模板语法 | 13/13 |
+| `wr800/test_mqtt.py` | MQTT LWT/retain/Discovery/模板/多设备/鉴权 | 17/17 |
 | `wr800/test_bridge.py` | Python bridge 7 端点 | 23/23 |
 | `wr800/test_mcp.py` | Python MCP 传输 | 32/32 |
-| **合计** | | **144/144** |
+| **合计** | | **155/155** |
 
 ## 1b. 阶段八收尾实测
 
 - 真实 mosquitto broker（Docker 临时容器）：11 个 Discovery 主题、状态反馈、LWT online→offline、val_tpl 双花括号全部通过；HA 本体未部署，记录为阻塞（验证到 broker 层）。
-- 修复版二进制真机部署：MicroMCP MD5 b0093ec7、uplink MD5 17c1e4c4，与本地一致。
+- 修复版二进制真机部署：MicroMCP MD5 b0093ec7、uplink MD5 05a0960a，与本地一致。
 
 ## 1c. 阶段八补充实测
 

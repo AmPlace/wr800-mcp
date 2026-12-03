@@ -5,7 +5,7 @@
 global.sh (幂等启动)  →  uplink-manager (常驻守护/状态机)
                               │ 调用 wpa_mini (STA引擎)
                               │ 管理 NAT/路由/DNS (仅自身规则)
-                              │ Unix socket /tmp/uplink.sock (控制接口)
+                              │ TCP loopback 127.0.0.1:18629 (控制接口)
                               ▼
                         uplink-ctl / MicroMCP backend
 ```
@@ -17,10 +17,10 @@ global.sh (幂等启动)  →  uplink-manager (常驻守护/状态机)
 
 ## 配置（/mnt/userdata/uplink/，600 权限）
 - mode：当前模式
-- profiles.conf：保存的 Wi-Fi 网络（ssid|psk|autoconnect）
+- profiles.conf：保存的 Wi-Fi 网络（ssid<TAB>psk<TAB>autoconnect）
 - state：运行时状态（不持久化凭据到日志）
 
-## 控制协议（Unix DGRAM socket，换行分隔）
+## 控制协议（TCP loopback 127.0.0.1:18629，TAB 分隔参数）
 命令 → 响应（JSON）：
 - STATUS → uplink_status
 - CAPS → uplink_capabilities
@@ -34,7 +34,7 @@ global.sh (幂等启动)  →  uplink-manager (常驻守护/状态机)
 - RESTORE → 恢复原厂蜂窝模式（需授权）
 
 ## 探测
-指定出口（wlan0-vxd）对网关+公网 IP 做 TCP/ICMP 探测，连续 3 次失败标记不可用。避免频繁切换：成功/失败均有冷却期。
+设备侧从 wlan0-vxd 出口仅做 ICMP ping（网关+公网 IP），连续 3 次失败标记不可用；外部 TCP connect 探针另由中间节点 net_probe.py 提供。避免频繁切换：成功/失败均有冷却期。
 
 ## NAT/路由隔离
 仅添加带标记的规则（注释或特定链），清理时只删自身规则，不动原厂。
