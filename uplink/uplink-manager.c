@@ -37,7 +37,6 @@
 #define MAX_SSID 64
 #define MAX_PSK 128
 #define PROBE_HOST "223.5.5.5"
-#define PROBE_GW   "192.168.1.1"
 #define FAIL_THRESHOLD 3
 #define COOLDOWN_SEC 30
 
@@ -51,6 +50,12 @@ typedef struct {
     /* runtime state */
     int sta_connected;      /* wlan0-vxd has IP */
     int sta_ip[4];
+    int sta_prefix;         /* wlan0-vxd 子网前缀长度 */
+    char gw[16];            /* DHCP 动态网关（从路由表/租约获取，无硬编码） */
+    char dns[128];          /* DHCP 动态 DNS（空格分隔） */
+    char subnet[16];        /* 上游网段 前3段.0，用于冲突检测 */
+    int conflict;           /* 上下游网段冲突标志 */
+    char installed_gw[16];  /* 已安装默认路由的网关，检测续租/重连变化 */
     char sta_ssid[MAX_SSID];
     int nat_active;         /* manager installed MASQUERADE + forward + default route */
     int probe_fail;
@@ -149,6 +154,44 @@ static int save_profiles(void) {
 }
 
 /* ---------- network state ---------- */
+static void read_upstream_route(void) {
+    /* 从内核路由表读 wlan0-vxd 的默认网关（udhcpc 设置），不再硬编码 */
+    char out[BUF]={0};
+    run_cmd("ip route show dev wlan0-vxd 2>/dev/null", out, sizeof(out));
+    char *p=strstr(out,"default via ");
+    if(p){
+        p+=12; char gw[16]={0}; int i=0;
+        while(*p && *p!=' ' && *p!='\n' && i<15) gw[i++]=*p++;
+        gw[i]=0; snprintf(ST.gw,sizeof(ST.gw),"%s",gw);
+    } else ST.gw[0]=0;
+}
+static void read_upstream_dns(void) {
+    /* wpa_mini udhcpc 把 DNS 写入此路径；读之，不再硬编码 */
+    ST.dns[0]=0;
+    FILE *f=fopen("/mnt/userdata/etc_rw/resolv.conf","r");
+    if(!f) f=fopen("/etc_rw/resolv.conf","r");
+    if(f){
+        char line[128]; int o=0;
+        while(fgets(line,sizeof(line),f)){
+            char *p=line; while(*p==' '||*p=='\t')p++;
+            if(!strncmp(p,"nameserver ",11)){
+                p+=11; while(*p==' '||*p=='\t')p++;
+                char ip[32]={0};int i=0;while(*p&&*p!='\n'&&*p!='\r'&&*p!=' '&&i<31)ip[i++]=*p++;
+                ip[i]=0;
+                if(o && o<sizeof(ST.dns)-1) ST.dns[o++]=' ';
+                if(o+strlen(ip)<sizeof(ST.dns)-1){strcpy(ST.dns+o,ip);o+=strlen(ip);}
+            }
+        }
+        fclose(f);
+    }
+}
+static void detect_conflict(void) {
+    /* 上游网段(前3段) == 本机 br0 网段(192.168.100.x) 则冲突 */
+    ST.conflict=0;
+    if(!ST.sta_connected) {ST.subnet[0]=0;return;}
+    snprintf(ST.subnet,sizeof(ST.subnet),"%d.%d.%d.0",ST.sta_ip[0],ST.sta_ip[1],ST.sta_ip[2]);
+    if(ST.sta_ip[0]==192 && ST.sta_ip[1]==168 && ST.sta_ip[2]==100) ST.conflict=1;
+}
 static void refresh_sta_state(void) {
     char out[BUF]={0};
     run_cmd("ip addr show wlan0-vxd 2>/dev/null", out, sizeof(out));
@@ -157,15 +200,19 @@ static void refresh_sta_state(void) {
     char *p = strstr(out, "inet ");
     if (p) {
         p += 5; while(*p==' ')p++;
-        int a,b,c,d; if(sscanf(p,"%d.%d.%d.%d",&a,&b,&c,&d)==4){
-            ST.sta_ip[0]=a;ST.sta_ip[1]=b;ST.sta_ip[2]=c;ST.sta_ip[3]=d;ST.sta_connected=1;
+        int a,b,c,d,prefix=24; if(sscanf(p,"%d.%d.%d.%d/%d",&a,&b,&c,&d,&prefix)>=4){
+            ST.sta_ip[0]=a;ST.sta_ip[1]=b;ST.sta_ip[2]=c;ST.sta_ip[3]=d;ST.sta_prefix=prefix;ST.sta_connected=1;
         }
     }
     /* 读当前连接的 SSID（wpa_mini 状态文件）*/
-    ST.sta_ssid[0]=0;
     FILE *f=fopen("/tmp/wpa_mini.status","r");
     if(f){fgets(ST.sta_ssid,sizeof(ST.sta_ssid),f);fclose(f);}
     {char *nl=strchr(ST.sta_ssid,'\n'); if(nl)*nl=0;}
+    if(ST.sta_connected){
+        read_upstream_route();
+        read_upstream_dns();
+        detect_conflict();
+    } else {ST.gw[0]=0;ST.dns[0]=0;ST.subnet[0]=0;ST.conflict=0;}
 }
 static int probe_reachable(const char *host) {
     char cmd[256],out[256];
@@ -174,8 +221,8 @@ static int probe_reachable(const char *host) {
     return run_cmd(cmd,out,sizeof(out))==0;
 }
 static int wifi_online(void) {
-    if(!ST.sta_connected) return 0;
-    if(!probe_reachable(PROBE_GW)) return 0;
+    if(!ST.sta_connected || !ST.gw[0]) return 0;
+    if(!probe_reachable(ST.gw)) return 0;
     if(!probe_reachable(PROBE_HOST)) return 0;
     return 1;
 }
@@ -184,22 +231,33 @@ static int wifi_online(void) {
 static void install_wifi_uplink(void) {
     /* 等 DHCP 已给 wlan0-vxd IP 后：开转发 + MASQUERADE + 默认路由 */
     system("echo 1 > /proc/sys/net/ipv4/ip_forward");
-    system("iptables -t nat -C POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE "
-           "-m comment --comment UM-WR800 >/dev/null 2>&1 || "
-           "iptables -t nat -A POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE "
-           "-m comment --comment UM-WR800");
-    system("ip route replace default via " PROBE_GW " dev wlan0-vxd 2>/dev/null");
+    /* 本机 iptables 1.4.3.2 不支持 -C；用"先删一次再加"保证幂等。
+       精确规则（-s br0网段 -o wlan0-vxd -j MASQUERADE），原厂 MASQ 不同网段/接口不受影响。 */
+    system("iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE >/dev/null 2>&1");
+    system("iptables -t nat -A POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE");
+    if(ST.gw[0]){
+        char cmd[256];
+        snprintf(cmd,sizeof(cmd),"ip route replace default via %s dev wlan0-vxd 2>/dev/null",ST.gw);
+        system(cmd);
+    } else logmsg("WARN: no DHCP gateway yet, default route not set");
+    snprintf(ST.installed_gw,sizeof(ST.installed_gw),"%s",ST.gw);
     ST.nat_active = 1;
-    logmsg("wifi uplink installed (gw=%s)", PROBE_GW);
+    logmsg("wifi uplink installed (gw=%s dns=%s subnet=%s conflict=%d)",
+           ST.gw[0]?ST.gw:"none", ST.dns[0]?ST.dns:"none", ST.subnet, ST.conflict);
 }
 static void remove_wifi_uplink(void) {
     if(!ST.nat_active && !ST.sta_connected) return;
-    /* 只删管理器自己创建的精确规则，绝不清空原厂规则 */
-    system("iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE "
-           "-m comment --comment UM-WR800 2>/dev/null");
+    /* 只删管理器自己创建的精确规则，循环删净（历史重复规则也清掉），绝不清空原厂 */
+    for(int k=0;k<8;k++){
+        char chk[512];
+        run_cmd("iptables -t nat -S POSTROUTING 2>/dev/null | grep -c '^-A POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE'",chk,sizeof(chk));
+        if(atoi(chk)<1) break;
+        system("iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o wlan0-vxd -j MASQUERADE 2>/dev/null");
+    }
     system("iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -j MASQUERADE 2>/dev/null");
     system("ip route del default dev wlan0-vxd 2>/dev/null");
     system("echo 0 > /proc/sys/net/ipv4/ip_forward");
+    ST.gw[0]=0; ST.installed_gw[0]=0;
     ST.nat_active = 0;
     logmsg("wifi uplink removed");
 }
@@ -241,13 +299,16 @@ static int wifi_connect(const profile_t *pr, int share_nat) {
 /* ---------- control protocol ---------- */
 static void cmd_status(char *b,int cap) {
     int o=0; refresh_sta_state();
-    jsonf(b,&o,cap,"{\"mode\":");
-    json_str(b,&o,cap,mode_name(ST.mode));
+    jsonf(b,&o,cap,"{\"mode\":"); json_str(b,&o,cap,mode_name(ST.mode));
     jsonf(b,&o,cap,",\"sta_connected\":%d,\"sta_ip\":\"%d.%d.%d.%d\",\"sta_ssid\":",
           ST.sta_connected,ST.sta_ip[0],ST.sta_ip[1],ST.sta_ip[2],ST.sta_ip[3]);
     json_str(b,&o,cap,ST.sta_ssid);
-    jsonf(b,&o,cap,",\"nat_active\":%d,\"probe_ok\":%d,\"probe_fail\":%d,\"capability\":\"verified\"}",
+    jsonf(b,&o,cap,",\"nat_active\":%d,\"probe_ok\":%d,\"probe_fail\":%d,",
           ST.nat_active,ST.probe_ok,ST.probe_fail);
+    jsonf(b,&o,cap,"\"gw\":"); json_str(b,&o,cap,ST.gw);
+    jsonf(b,&o,cap,",\"dns\":"); json_str(b,&o,cap,ST.dns);
+    jsonf(b,&o,cap,",\"subnet\":"); json_str(b,&o,cap,ST.subnet);
+    jsonf(b,&o,cap,",\"conflict\":%d,\"capability\":\"verified\"}",ST.conflict);
 }
 static void cmd_caps(char *b,int cap) {
     int o=0;
@@ -301,8 +362,16 @@ static void state_machine(void) {
             }
             return;
         }
-        /* 已连接但未装 NAT：安装 */
+        /* 已连接但未装 NAT，或 DHCP 网关变化（续租/重连）：重装 */
         if (!ST.nat_active) install_wifi_uplink();
+        else if (ST.gw[0] && strcmp(ST.gw, ST.installed_gw)) {
+            logmsg("gateway changed %s -> %s, updating default route", ST.installed_gw, ST.gw);
+            char cmd[256];
+            snprintf(cmd,sizeof(cmd),"ip route replace default via %s dev wlan0-vxd 2>/dev/null",ST.gw);
+            system(cmd);
+            snprintf(ST.installed_gw,sizeof(ST.installed_gw),"%s",ST.gw);
+        }
+        if (ST.conflict) logmsg("WARN: upstream subnet %s conflicts with br0", ST.subnet);
 
         if (online) { ST.probe_ok++; ST.probe_fail=0; return; }
 

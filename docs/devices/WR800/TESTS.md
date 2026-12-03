@@ -10,16 +10,23 @@
 | `micromcp/test_micromcp.py` | MicroMCP stdio/HTTP/工具/写授权 | 17/17 |
 | `micromcp/test_client_compat.py` | 标准 MCP 客户端完整会话 | 32/32 |
 | `micromcp/test_http_auth.py` | Bearer 鉴权/Content-Length/半开连接/GET 路由 | 9/9 |
-| `uplink/test_uplink.py` | Uplink 控制协议/模式/profile/凭据脱敏 | 16/16 |
+| `uplink/test_uplink.py` | Uplink 控制协议/模式/profile/凭据脱敏/动态字段 | 18/18 |
 | `wr800/test_mqtt.py` | MQTT LWT/retain/Discovery/实体表/模板语法 | 13/13 |
 | `wr800/test_bridge.py` | Python bridge 7 端点 | 23/23 |
 | `wr800/test_mcp.py` | Python MCP 传输 | 32/32 |
-| **合计** | | **142/142** |
+| **合计** | | **144/144** |
 
 ## 1b. 阶段八收尾实测
 
 - 真实 mosquitto broker（Docker 临时容器）：11 个 Discovery 主题、状态反馈、LWT online→offline、val_tpl 双花括号全部通过；HA 本体未部署，记录为阻塞（验证到 broker 层）。
 - 修复版二进制真机部署：MicroMCP MD5 b0093ec7、uplink MD5 17c1e4c4，与本地一致。
+
+## 1c. 阶段八补充实测
+
+- 动态网关/DNS：真机学到 gw=192.168.1.1、dns=223.5.5.5 119.29.29.29、subnet=192.168.1.0、conflict=0（不再硬编码）。
+- NAT 幂等：状态机多轮循环 MASQ 恒 1；切回 cellular 后 MASQ=0、forward=0（无残留）。
+- 重启13/14/15：boot_id 变化、uplink/micromcp 各 1、原厂 4 服务。
+- 不同网段实测：受限于单一测试 Wi-Fi，未做；去硬编码靠源码审查 + 动态学习证明。
 
 ## 2. 真机实测（2026-12-03）
 

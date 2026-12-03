@@ -43,6 +43,8 @@ def main():
         st = ctl("STATUS")
         check("default cellular-only", st.get("mode") == "cellular-only", st)
         check("status valid json", "sta_connected" in st and "capability" in st, st)
+        check("dynamic gw/dns fields", all(k in st for k in ("gw","dns","subnet","conflict")), st)
+        check("no gateway when disconnected", st.get("gw") == "" and st.get("conflict") == 0, st)
 
         caps = ctl("CAPS")
         check("caps 3 modes", caps.get("modes") == ["cellular-only","wifi-only","auto"], caps)
