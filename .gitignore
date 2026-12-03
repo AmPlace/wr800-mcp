@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+# 固件镜像与第三方参考仓库（500MB+，不入库）
+derived/
+*.bin
+*.jpg

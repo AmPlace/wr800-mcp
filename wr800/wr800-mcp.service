@@ -1,0 +1,16 @@
+[Unit]
+Description=WR800 MCP Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wr800
+Environment=WR800_PASSWORD=admin
+Environment=MCP_AUTH_TOKEN=REPLACE_WITH_RANDOM_TOKEN
+ExecStart=/usr/bin/python3 /opt/wr800/mcp_server.py --http --bind 127.0.0.1 --port 8081 --host 192.168.100.1
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
