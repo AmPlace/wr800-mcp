@@ -121,3 +121,19 @@
 - **文档**：新增用户日常操作指南（research/23）。
 - **Git commit**：本阶段提交见文末。
 
+---
+
+## 2026-12-03 · 阶段九：独立全量工程审查（只读）
+
+- **目标**：以独立审查者身份对全部成果做证据驱动工程 Review，不修改主体源码/设备状态。
+- **审查基线**：wr800-mcp `1dc2c3c`、micromcp `5a6d1fe`；真机部署二进制 MD5 与本地一致（MicroMCP b0093ec7、uplink 406b6c8a）。
+- **方法**：4 个独立子代理（C 安全/网络 Shell/MQTT 文档/测试证据）+ lead 交叉核对关键证据；全程只读。
+- **结果**：P0×3（C 栈溢出/负长度 memcpy，桌面可复现）、P1×13、P2×15、P3×12。
+  - P0：confirm_token strncpy 无上界、mcp_jparse stack[64] 无边界、未闭合 arguments 负长度 memcpy（lead 逐行核对属实）。
+  - P1 要点：恢复命令三方证据冲突（cmd= vs goformId=，待核对）、杀 wpa_mini pidfile 解析错误（真机进程存活）、udhcpc 未精确停止、wifi-only 无主动蜂窝隔离（静态，需 SIM）、ip_forward 全局复位、网关自读自写、冲突检测硬编码 /24、命令失败仍报成功、MQTT 鉴权/新鲜度/多设备。
+  - 确认正确：原厂 MASQ 不误删、MQTT wire/Discovery、两段确认、脱敏、端口一致性、research/23 指南。
+- **组件建议**：保留核心（MicroMCP/uplink/wpa_mini/bridge），可选接入（Python MCP/MQTT/HA），废弃归档（monolithic/micromcp.c）。
+- **本阶段结论**：先修 P0 再谈扩展；本轮不实施修复、不部署 HA/MQTT、不插卡、不虚构通信验证。
+- **恢复/回滚**：无变更（只读审查）。
+- **Git/证据**：审查报告 `docs/devices/WR800/reviews/2026-12-03-full-engineering-review.md`；基线 commit wr800-mcp `1dc2c3c`、micromcp `5a6d1fe`。
+
