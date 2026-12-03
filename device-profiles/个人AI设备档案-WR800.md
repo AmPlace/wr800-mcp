@@ -34,7 +34,7 @@
 |---|---|---|
 | 外置联通卡识别 | 未成功（设备读到的是内置电信卡） | 卡座硬件检查/修复 |
 | 原始信号 rsrp/pci/tac | 固件内部有，Web 白名单未暴露 | root/shell 或实测 cmd 白名单 |
-| 本机运行 Shell/C 程序 | **已取得 root + MicroMCP 真机跑通**：正确参数 `cmd=SysCtlUtil&action=System_MODE&debug_enable=1`（不是 goformId）切 debug → USB 0581 → ADB 无鉴权 root；MicroMCP stdio/HTTP 均验证，RSS 104-136KB；详见 research/14 第 13/14 节 | 当前设备处于 debug 模式；回 user 用 debug_enable=0+重启 |
+| 本机运行 Shell/C 程序 | **已取得 root + MicroMCP 开机自启动**：方案 A（path_sh + global.sh）4 次重启验证通过，防重复/有限重试/日志限大小/loopback+token；详见 research/16 | 当前 debug 模式；回滚：`nv set path_sh=/sbin` |
 | USSD | 后端完整，UI 隐藏 | 插卡实机 |
 | MQTT 客户端本机运行 | 需 shell + C/静态程序 | 本机代码执行 |
 
