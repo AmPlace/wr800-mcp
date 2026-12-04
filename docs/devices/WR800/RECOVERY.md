@@ -70,7 +70,19 @@ adb shell 'rm -rf /mnt/userdata/uplink /mnt/userdata/micromcp /mnt/userdata/sbin
 - 阶段七：RESTORE 验证 NAT 清零（masq=0）、profiles 清空、mode=cellular-only
 - 阶段八：全量回归 155/155；真机 uptime 9778s 长稳
 
-## 5. 注意事项
+## 5. 阶段十一热点修复回滚
+
+若热点异常（iPhone 连上掉IP）：
+```sh
+# 检查 wlan0 是否在 br0
+adb shell 'brctl show br0'
+# 手动临时修复
+adb shell 'ip link set wlan0 up; brctl addif br0 wlan0'
+# 永久回滚 bridge fix：删除 /mnt/userdata/sbin/global.sh 中 "WiFi AP bridge fix" 块
+# 备份：global.sh.bak-pre-bridgefix / global.sh.bak-pre-autoslot
+```
+
+## 6. 注意事项
 
 - 原厂 rootfs（mtd5）从未修改；所有自研组件在可写 userdata
 - `/etc/rc`、`/etc_rw` 未改；自启动靠 `path_sh` NV 指向 userdata 脚本

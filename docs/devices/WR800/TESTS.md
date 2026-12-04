@@ -79,3 +79,14 @@
 - 本机存在 AT-over-Web goform：否（93 项表无）
 - Web 层存在 IMS 状态接口：否
 - `zxic-chnct-ims` 可直接在 WR800 用：否（依赖本机不存在的 EXECUTE_AT_COMMAND）
+
+## 阶段十一新增实测（2026-12-04）
+- 热点根因：wlan0 未入 br0（真机 brctl/ARP/MAC/租约对比）
+- 最小修复：bridge fix 开机自动 addif wlan0（重启验证 bridge-fix.log）
+- 三次重启+冷启：boot 全变、桥/进程幂等无重复（真机）
+- 网络：DNS 域名解析、网关、真实 TCP(110.242.68.3:80/223.5.5.5:53) 非 ping（真机）
+- 三模式：cellular-only / wifi-only(STA+热点并发) / auto(断Wi-Fi回退蜂窝)（真机）
+- 联通卡自动选择+LTE驻网（真机 IMSI 46001）
+- 7h长稳：uptime 25699s、租约留存、进程稳定（真机）
+- 全量回归 161 项通过（离线）
+- 待验证：短信收发/WiFi+短信、IMS(无接口)、VoLTE(不可行)

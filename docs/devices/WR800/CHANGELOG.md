@@ -150,3 +150,15 @@
 - **资源**：MCP RSS 92KB（修复前120）、uplink 104KB（修复前112）、CPU 0:00。
 - **重要真 bug**：`micromcp/build.sh` 原误用废弃单文件 `micromcp.c`，已改为模块化三文件；废弃文件加 DEPRECATED 头标注。
 - **Git/证据**：`research/24-阶段十修复与验收.md`；追踪矩阵按审查报告原编号。
+
+---
+
+## 2026-12-04 · 阶段十一：实体SIM与原厂热点稳定性修复及验收
+
+- **目标**：先根因分析后修复，单变量，不虚构通信验证。
+- **根因（真机）**：整机重启后 wlan0 未加入 br0，WiFi客户端(关联wlan0)拿不到br0的DHCP→几秒掉IP。非信道/CCMP/ax/inactivity、非hostapd僵尸、非rmc。
+- **最小修复**：global.sh 加幂等"WiFi AP bridge fix"块（延迟15s，wlan0不在桥才addif，不改无线参数/不碰原厂进程）。
+- **验收（真机）**：三次重启+冷启全通过（桥+进程各1无重复）；iPhone/Watch稳定+租约留存；DNS/网关/真实HTTP(TCP非ping)通过；三模式cellular/wifi/auto；WiFi上行+热点并发；auto断Wi-Fi回退蜂窝；联通卡自动选择LTE驻网；7h长稳(uptime 25699s)。
+- **未验证（如实）**：短信实际收发、WiFi上网同时收短信（需真实短信+批量查询）；IMS无接口且NET_IMS_CAP=0；VoLTE本设备不可行(research/22)。
+- **回滚**：删 global.sh 的 bridge fix 块；备份 global.sh.bak-pre-bridgefix / bak-pre-autoslot。
+- **证据**：research/26-热点故障根因与修复.md、research/27-阶段十一验收记录.md、derived/stability/stage11-rootcause-site.md。
