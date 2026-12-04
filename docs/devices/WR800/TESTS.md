@@ -98,3 +98,11 @@
 - ASan/UBSan：P0 恶意输入无崩溃；mcp_appj null 结尾修复后 health 连续稳定
 - 全量 239 项（22+64+11+9+43+18+23+32+17）
 - ARM 部署 MD5 ceb2cc63，真机一致；资源：二进制 96KB、RSS 264KB
+
+## 指标口径说明（2026-12-04 实测，避免误判）
+
+- **load avg ≈ 37 不是过载/失控**：`/proc/loadavg`=37.26/37.23/37.21 `1/130`（仅 1 个可运行），`/proc/stat` idle 约 88%、单核 cpu0，纹丝不动的 37 来自 30+ 个常驻内核 D 状态线程（dwc_otg_thread、zx29_mmc0/1、rpMsg_Hisr、LTE_LPM_INTHISR、UICCMng 等，ppid=2 kthreadd）。Linux loadavg 计入 D 状态线程，属该固件常态，非采集 bug、非进程失控。
+- **MemFree 低（~2MB）不是内存不足**：MemTotal 22072KB、MemFree 2048KB、**Cached 5712KB**（可回收 page cache）、AnonPages 仅 2480KB。真实可用 ≈ MemFree+Cached ≈ 7.7MB（35%）；无 Swap、无泄漏。评估内存请同时看 Cached/AnonPages，不要只看 MemFree。
+- 自研组件 RSS 极小：micromcp ~288KB、uplink-manager ~108KB；最大是原厂 zte_mifi ~2.1MB、goahead ~1MB。
+- RSRP 两次采样 -80/-82 dBm 属正常波动（同字段、不同时刻），非取数路径 bug。
+- 结论：三项"看似异常"均为口径误读，设备健康、无需修复。
