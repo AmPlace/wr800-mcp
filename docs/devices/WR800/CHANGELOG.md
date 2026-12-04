@@ -186,3 +186,16 @@
 - **架构结论**：Hermes 原生覆盖 MCP/Profile/Skills/Memory/分发/备份；HA 覆盖设备状态；Git+少量配置覆盖工程规则与档案；可取消自研同步/配置生成/manifest 系统；需少量脚本的仅 MQTT 桥接与异构 Agent 胶水。
 - **约束遵守**：未改 WR800 主体/配置/状态，未建正式 dot 仓库，未部署 HA/MQTT，未回显凭据。
 - **证据**：research/阶段十四A-Hermes接入与最小架构验证.md。
+
+---
+
+## 2026-12-04 · 阶段十五：自动化完善、主动式 Agent 与 HA 集成
+
+- **目标**：从单设备智能运维升级为低维护、近全自动、支持主动交互的通用基础设施。
+- **自动交接（实测）**：Hermes dotops 新建 no-agent cron `dot-auto-sync`（每5m，`git pull --ff-only`，零 LLM token，失败保留原配置）。实测模拟远端 push 071c049 → cron 自动拉取、dotops clone HEAD 更新；新会话读出同步后的最新 README 标记（184733）。普通资料更新按需读文件生效，无需 `/new`。
+- **主动机制（实测）**：no-agent cron `wr800-watchdog`（每15m，只读调 wr800_health，进程异常/无出口/子网冲突才输出，local 投递不打扰 Telegram，token 从 profile .env 读）；`cron run` 验证 succeeded。`/suggestions`(consent-first)、`/loop`(session内)、webhook→agent 诊断：原生已支持，未擅自高频启用。
+- **HA/MQTT 联调（实测，非模拟链路）**：docker mosquitto:2 + mock_server + bridge + publisher 隔离联调——bridge health `{"ok": true}`、抓到14条MQTT消息、**11个HA Discovery实体**、状态+availability主题齐全、Discovery结构完整。证明阶段十三"publisher 空转"是当时无 broker（1883未起），非代码缺陷。真机 HA 未部署（本地无 HA 实例，按约束）。
+- **分工**：HA 管状态/历史/事件；Hermes 管自然语言/诊断；MicroMCP 管深度诊断；普通 HA 设备不在 dot 重复登记；同一异常单一入口。
+- **新增长期维护**：2个 no-agent cron（dot-auto-sync/wr800-watchdog）+ 2个脚本（dot仓库 scripts/sync-dot.sh、Hermes profile wr800-watchdog.sh）+ HA-MQTT-集成.md。
+- **未验证/阻塞**：真机 HA 实例与 long-lived token（未部署）；设备异常→webhook 事件源需 HA automation/脚本（bridge 无推送端点）；test_mqtt.py 2项假broker捕获失败（真broker联调正常，以真broker为准）。
+- **约束遵守**：未碰 PVE/LXC/Telegram 配置/WR800真机/MicroMCP主体；无凭据入库；证据分级标注。
