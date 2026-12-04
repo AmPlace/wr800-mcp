@@ -12,7 +12,7 @@
 # HA 的 MQTT 集成配置好 broker 后，11 个传感器自动出现：
 #   WAN IP / 网络类型 / 子网 / 运营商 / 信号格 / modem 状态 / PPP /
 #   电量 / 充电 / Wi-Fi AP / 固件版本
-# - 在线状态：wr800/status/status 主题 LWT（online/offline，retain）
+# - 在线状态：wr800/status/availability 主题 LWT（online/offline，retain；以 publisher 代码为准）
 # - 状态过期：MQTT availability 自动把实体标 unavailable
 # - 不发布 lte_rsrp：该字段不在 bridge 白名单（research 审查确认），避免恒 0 假值
 # -  MQTT 只上报状态；控制仍走 bridge 的两段确认（见下）。

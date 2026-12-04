@@ -112,3 +112,9 @@
 - actual_uplink 现基于内核 ip route get（不发包）+ NAT计数；新增 uplink_basis 依据字段。
 - 全量回归149项；ASan/UBSan CLEAN；无外网发包审计（无ping/curl/DNS/轮询）；单次耗时~130ms。
 - ARM 100848B MD5 2b6718c6e5f18d9d57ae19614bd6ee7a，未部署；真机TX/RX对比待部署验证。
+
+## 动态地址与局域网接入测试（2026-12-05，离线）
+- uplink/upstream-mcp-enable.sh：蜂窝接口拒绝、无IP/无效IP拒绝、缺token拒绝、幂等、启动参数(bind 0.0.0.0 + iface wlan0-vxd + 独立token + 无allow-write)全通过。
+- disable.sh 幂等；4脚本 sh -n 通过。
+- 客户端固定IP扫描：均 env 可覆盖；HA Discovery identifiers/uniq_id/topic 基于 device_id（IP变化不重复）。
+- 真机项（同上游Wi-Fi访问/IP变化/重连/多设备/非可信拒绝）未执行——设备不在线、本轮不部署，见 research/31。

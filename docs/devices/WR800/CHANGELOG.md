@@ -212,3 +212,15 @@
 - **回退**：本轮无真机变更；异常则不部署/用既有备份恢复。
 - **待验证**：真机 TX/RX 计数无变化（部署后才能实测，本轮约束不部署）。
 - **证据**：research/30-actual-uplink语义修复.md。
+
+---
+
+## 2026-12-05 · 动态地址与局域网接入改进（离线，未部署）
+
+- **问题**：MicroMCP 绑死 br0，连上游 Wi-Fi 后局域网无稳定入口。
+- **方案**：br0 入口不动；新增第二实例脚本（uplink/upstream-mcp-enable.sh / disable.sh），默认关闭、显式启用、绑 wlan0-vxd（SO_BINDTODEVICE 隔离蜂窝）、独立 token、只读、幂等、有界，不改防火墙/原厂。稳定名称靠上游 dnsmasq + 设备名（非 IP）；HA Discovery 已基于 device_id，IP 变化不重复。
+- **离线测试**：enable 安全拒绝（蜂窝/无IP/无效IP/缺token）+幂等+启动参数、disable 幂等、4脚本语法、固定IP扫描、HA标识确认——全通过；修正 ha_wr800.yaml availability 注释。
+- **真机验证方案已整理（未执行：设备不在线、本轮不部署）**：热点直连/同上游Wi-Fi/动态IP变化/断线重连/多设备区分/非可信与错误令牌拒绝/HA兼容。
+- **回退**：无真机变更，disable 即可；未改路由器/设备/防火墙。
+- **未验证**：上游 dnsmasq 能力、本固件 udhcpc -h/-x、第二实例真机部署（均需设备在线）。
+- **证据**：research/31-动态地址与局域网接入.md；通用原则见 dot/AGENTS.md §8。
