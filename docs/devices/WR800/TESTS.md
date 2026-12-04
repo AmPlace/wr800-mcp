@@ -106,3 +106,9 @@
 - 自研组件 RSS 极小：micromcp ~288KB、uplink-manager ~108KB；最大是原厂 zte_mifi ~2.1MB、goahead ~1MB。
 - RSRP 两次采样 -80/-82 dBm 属正常波动（同字段、不同时刻），非取数路径 bug。
 - 结论：三项"看似异常"均为口径误读，设备健康、无需修复。
+
+## actual_uplink 语义修复测试（2026-12-05，离线）
+- 5场景（假ip/iptables+native+mock）：双链路→mixed、仅Wi-Fi→wifi、仅蜂窝→cellular、蜂窝出口但WiFi在用→mixed、无路由→unknown，全对。
+- actual_uplink 现基于内核 ip route get（不发包）+ NAT计数；新增 uplink_basis 依据字段。
+- 全量回归149项；ASan/UBSan CLEAN；无外网发包审计（无ping/curl/DNS/轮询）；单次耗时~130ms。
+- ARM 100848B MD5 2b6718c6e5f18d9d57ae19614bd6ee7a，未部署；真机TX/RX对比待部署验证。

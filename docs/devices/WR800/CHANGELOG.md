@@ -199,3 +199,16 @@
 - **新增长期维护**：2个 no-agent cron（dot-auto-sync/wr800-watchdog）+ 2个脚本（dot仓库 scripts/sync-dot.sh、Hermes profile wr800-watchdog.sh）+ HA-MQTT-集成.md。
 - **未验证/阻塞**：真机 HA 实例与 long-lived token（未部署）；设备异常→webhook 事件源需 HA automation/脚本（bridge 无推送端点）；test_mqtt.py 2项假broker捕获失败（真broker联调正常，以真broker为准）。
 - **约束遵守**：未碰 PVE/LXC/Telegram 配置/WR800真机/MicroMCP主体；无凭据入库；证据分级标注。
+
+---
+
+## 2026-12-05 · actual_uplink 语义修复（离线，未部署）
+
+- **问题**：auto 双链路并存时 health 的 actual_uplink 因 ppp_connected 优先命中错报 cellular（切 auto 后实测：ppp_connected+sta+nat 全真，字段仍 cellular）。
+- **根因（真机只读核查）**：LAN 客户端实际出口由内核路由决定——ip rule `from 10.26.246.229 lookup 11` + 主表 default via wlan0-vxd；`ip route get 8.8.8.8 from 192.168.100.1` → wlan0-vxd。ppp_status 不是出口依据。
+- **修复**：actual_uplink 改为基于 ip route get(内核查表不发包) + NAT 字节计数，返回 cellular/wifi/mixed/unknown + 新增 uplink_basis 依据字段；不调 if/else 优先级、不重构 uplink-manager、不发包不探测不轮询。
+- **测试**：5场景专项全对（mixed/wifi/cellular/mixed/unknown）、全量回归149项、ASan/UBSan CLEAN、单次耗时~130ms、无外网发包审计通过。
+- **ARM二进制**：100848B，MD5 2b6718c6e5f18d9d57ae19614bd6ee7a，仅本地 out/，未部署。
+- **回退**：本轮无真机变更；异常则不部署/用既有备份恢复。
+- **待验证**：真机 TX/RX 计数无变化（部署后才能实测，本轮约束不部署）。
+- **证据**：research/30-actual-uplink语义修复.md。
