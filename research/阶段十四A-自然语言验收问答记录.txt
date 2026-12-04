@@ -1,0 +1,285 @@
+===== [Q1] 你现在能管理哪些设备？请列出你知道的设备名称。 =====
+Query: 你现在能管理哪些设备？请列出你知道的设备名称。
+🔎 Find *  0.8s
+💻 $ ls -1 /Users/dxg114/.hermes/profiles/dotops/ 2>/dev/null + 1 command
+📖 Read README.md
+
+────────────────────────────────────────
+☤ Hermes
+目前我能直接管理的设备只有 1 台：
+
+  wr800-mz32sa — 新讯 WR800 / MZ32SA
+  类型：嵌入式通信边缘节点（4G 随身 WiFi）
+  状态：已部署（原厂固件 + 自研组件，root）
+  接入方式：MCP server wr800（http://192.168.100.1:8082/mcp，23 个工具，写操作需授权）
+  可做的事：健康诊断、设备/网络/SIM 状态、信号与流量、Wi-Fi 扫描与配置、上行模式、短信读取（发短信需明确授权）
+  设备档案：/Volumes/1/code/MZ32A/.repos/wr800-mcp/docs/devices/WR800/
+
+以下组件也出现在设备档案的生态角色里，但它们不是我能直接控制的设备，也没有配置对应的 MCP server：Home Assistant（MQTT 接入 WR800）、SMSGate（安卓短信通道，独立节点）、Mobile Station（信息终端，未来接 WR800 短信，待验证）。
+
+也就是说，实际可控清单里只有 WR800 这一项；要接入第二台设备，需按档案目录结构建档案，并在 config.yaml 里加 mcp_servers 条目。
+────────────────────────────────────────
+  hermes --resume local-d25d4457f6a0ecfa95d0667f03898a8d609ead8f14e1a620925a9301eb2ae642 -p dotops
+Messages:       7 (1 user, 5 tool calls)
+
+===== [Q2] 检查 WR800 的健康状态，用一句话总结。 =====
+Query: 检查 WR800 的健康状态，用一句话总结。
+📖 Reading tool details · 1 tool
+🔌 Wr800 · wr800 health  0.4s
+
+────────────────────────────────────────
+☤ Hermes
+WR800 整体健康：四个核心进程全部 running，SIM2（中国联通 LTE，RSRP -81 dBm）正常驻网、出口走 cellular、无子网冲突，热点 daxigua_mifi 有 1 个在线客户端，电量 100%（未充电）；仅内存偏紧（可用约 3 MB / 21.5 MB）且系统负载均值 37 偏高。
+────────────────────────────────────────
+  hermes --resume local-ac4190386d25fe658935d10fa227dee8ebe9ecfa4926c67711dfbb124d18ca92 -p dotops
+Messages:       6 (1 user, 4 tool calls)
+===== [Q3_network] 当前 WR800 的网络、SIM、信号和流量怎么样？有没有异常？ =====
+📖 Reading tool details · 7 tools
+🔌 Wr800 · wr800 health  0.3s
+🔌 Wr800 · wr800 network
+🔌 Wr800 · wr800 signal detail
+🔌 Wr800 · wr800 traffic
+🔌 Wr800 · wr800 sim slot
+🔌 Wr800 · wr800 net quality  0.4s
+🔌 Wr800 · wr800 sms unread
+✗ $ python3 -c " tx=19201545; rx=336219875 print('monthly total bytes', tx+rx) print('rx MiB', round(rx/1048576,1), 'tx MiB', round(tx/1048576,1), 'total MiB', round((tx+rx)/1048576,1)) print('mem free pct', round(3012/22072*100,1)) print('uptime min', round(3684/60)) "  0.1s [BLOCKED: Command flagged as dangerous (script...]
+✗ Exec tx, rx = 19201545, 336219875 [This code is not allowed in an unattended session — it did not run.]
+
+────────────────────────────────────────
+☤ Hermes
+WR800 当前状态（本次现采，设备已运行约 61 分钟）
+
+总体：正常，能上网。没有告警，也没有异常断开。
+
+网络- 配置模式 cellular-only，实际出口 cellular（没走 Wi-Fi），符合配置- ppp_connected，WAN IP 10.26.246.229，default_gw 10.26.246.229
+- LTE / FDD_LTE，运营商 China Unicom，modem_init_complete
+- 出口连通性实测：TCP 连 223.5.5.5:53 三次全部成功，平均时延 126.9 ms，失败率 0%
+- 无网段冲突（subnet_conflict=false）；DNS 指向 127.0.0.1（本机 dnsmasq，正常）
+
+SIM
+- 卡槽 2（外置联通卡），手动选卡策略（autoswitch=0）
+- sim_detected=true，IMSI 前缀 460017（联通）
+- 注意：wr800_sim_slot 返回的三个原厂字段全是空串，这是已知取数缺陷，卡槽判断请以 health 的 sim_slot=2 为准信号
+- signalbar 5/5，RSRP -82 dBm（-80~-90 属良好档）
+- 小区 cell_id 139566101，TAC 24122
+- rsrq / snr / sinr / pci / earfcn 为空，属本固件本机取数源限制，不是信号丢失；已核对 RSRP 与格数两条独立路径一致
+
+流量- 本月累计：上行 19,201,545 B（约 18.3 MiB），下行 336,219,875 B（约 320.6 MiB），合计约 338.9 MiB
+- 实时计数：tx 79,277 B / rx 22,848 B
+- date_month 为空，无法确认这是哪个账期；套餐额度这里拿不到，所以只能报数不能判是否超标
+
+需要留意但不构成故障的两点
+1. load_avg 37.08 / 37.16 / 36.47 对这台机器偏高，但 CPU 使用率 0.0，四个关键进程（micromcp、uplink-manager、hostapd、udhcpd）均 running，未见实际影响。这类嵌入式固件的 load 常被阻塞态线程抬虚高，建议作为趋势观察项，暂不处理。
+2. 内存 22,072 KB 中仅剩 3,012 KB（约 13.6%），偏紧。当前无异常，但长时间高负载下发短信/切网等写操作前最好先看这一项。
+
+另外短信未读为 0，电池 100% 未充电，无异常。需要我做进一步排查（比如复查 load 趋势、或者对流量账期做对照）再说一声；切网络模式/发短信这类写操作我不会自行执行。
+────────────────────────────────────────
+  hermes --resume local-aacf90b89f58e11f7fccab843d07f5bbff218c124b58134279c571a94e5ad06b -p dotops
+Messages:       17 (1 user, 15 tool calls)
+
+===== [Q4_unavailable] WR800 有哪些数据你现在拿不到？请明确说明哪些是设备未上报、哪些是不支持。 =====
+📖 Reading tool details · 7 tools
+🔌 Wr800 · wr800 health  0.3s
+🔌 Wr800 · wr800 capabilities
+🔌 Wr800 · wr800 signal detail
+🔌 Wr800 · wr800 traffic
+🔌 Wr800 · wr800 status
+🔌 Wr800 · wr800 network
+🔌 Wr800 · wr800 net quality  0.4s
+🔌 Wr800 · wifi status
+🔌 Wr800 · wr800 sms capacity
+🔌 Wr800 · uplink status
+🔌 Wr800 · wr800 sim slot
+🔌 Wr800 · wifi scan results
+🔌 Wr800 · wr800 device info
+🔎 Grep 不支持|unavailable|未上报|unsupported  0.3s
+📖 Read README.md  0.3s
+🔎 Grep 空|未上报|不支持|取不到  0.2s
+🔎 Grep sim_slot|ap_channel|msisdn|neighboring_cell|band_web|hotspot  0.2s
+🔎 Grep 信号|traffic|源地址|sim_slot|ap_channel|未取到|不支持  0.2s
+🔎 Grep 不支持|unsupported|未上报|空  0.2s
+🔎 Grep sim_slot|simcard_type|date_month  0.3s
+
+────────────────────────────────────────
+☤ Hermes
+以下基于刚才对设备的实测（2026-12-04，uptime 3728s，SIM2 联通 LTE，cellular-only），并按“设备未上报”“不支持”“口径不同”三类分开说明。
+
+一、设备未上报（字段存在，实测返回空串）
+
+wr800_signal_detail（12 项里 8 项为空）：
+  lte_rsrq、lte_snr、lte_sinr、lte_pci、lte_earfcn、global_cell_id、cell_id_list 全空
+  有值的是 rssi=-82、lte_rsrp=-82、cell_id=139566101、tac_code=24122
+  说明：rscp 为空属于 LTE 下本就不适用（3G 字段），不算“漏报”；其余 6 项是原厂 proc_get 有字段名、值没给。wr800_traffic：date_month、traffic_alined_delta 空  实时和月度字节数都有值（realtime_tx=79817 / monthly_rx=336220139）wr800_sim_slot：simcard_type、esimSlot、sim_slot 三项全空
+  固件里这三个字段确实存在，实机 Web 返回空，工具标 unverified。
+  但同一信息能从别的路径拿到：wr800_health.sim.sim_slot=2，所以不能算“设备不支持槽位信息”，只是这个工具的数据源取不到。wr800_device_info：msisdn 为空，sim_imsi_prefix="unavailable"
+  注意这是工具自身取数路径的问题，不是设备没有：wr800_status.sim_imsi 同时返回 460017（前 6 位）。ICCID 前 6 位（898601）反而是有的。
+
+wr800_health：ap_channel="unavailable"
+  这一项归到下面“不支持”更准确。
+
+二、不支持（设备无对应接口，换任何路径都拿不到）
+
+wr800_capabilities 自报的不支持清单：
+  at_passthrough（AT 直通）、neighboring_cell（邻区测量）、lte_ca（载波聚合）、
+  band_web（Band/频段）、id_sendat、pcmdb、zcellinfo、web_shell不在工具清单里、但结论同样成立的：
+  - IMS / VoLTE 注册状态：原厂 Web 无 IMS 状态接口，应用处理器侧也没有可查注册态的 AT 通道  - 精确无线关联客户端数：本固件没有 hostapd_cli，无法读无线侧关联；也只能给 ARP 近似值
+  - 当前 AP 信道：同上，ap_channel 只能 unavailable
+  - 设备温度、GPS/位置、SIM 余额或套餐余量：原厂无接口  - 外置 SIM 卡座状态：这是硬件层未识别（卡座读不到卡），不是软件取数问题三、有值但口径不同，不能当精确值用（最容易被误读的一类）
+
+  ap_clients_associated=1 → 是 br0 上的 ARP 观测数，br0 同时含 wlan0 和 usblan0，                            所以含 USB 客户端，不等于纯 Wi-Fi 关联数
+  dhcp_leases_count=0     → 是 udhcpd.leases 的历史累计租约，含已过期，不代表当前在线  两者和“无线关联数”三种口径不可混用。四、看着缺、其实是当前状态使然（不是拿不到）
+
+  wifi_status: connected=0、ip=0.0.0.0 —— 现在是 cellular-only，本来就没有 STA 连接  uplink_status: sta_ssid/sta_ip/gw/dns/subnet 空、nat_active=0 —— 同理，没走 Wi-Fi 上行
+  wifi_scan_results: available=false, reason=scan-not-available —— 需要有写权限去主动触发                                    wr800_scan 才有缓存，只读接口此前没扫过
+  sms_unread=0 —— 真实就是 0，不是空值五、一个必须说明的稳定性前提signal_detail / traffic / sms_capacity 这三组字段有“按源地址返回不同结果”的原厂行为：从设备本机源地址访问 proc_get 时常返回空，从外部 LAN（192.168.100.100）同期能取到真值。所以它们“这次有值”不代表“一直有值”。本次实测是取到的（rssi=-82），历史上黑盒验收时是整片空的。
+结论：这三组要按次判断，不能写进任何“保证有值”的自动化假设里。
+
+另外提一个数据质量疑点，不属于缺失但值得看：wr800_health 报 cpu_usage=8.3% 而 load_avg="37.04 37.14 36.49"，uptime 才 3728s，
+负载与 CPU 利用率严重不匹配，mem_free 只剩 3012KB / 22072KB。这不是取不到数据，是数值本身可疑，建议单独查。
+
+补一句证据来源：以上“不支持”清单来自 wr800_capabilities 自报，“未上报”判定对过 signal_detail 的原始返回，口径问题对过设备档案 reviews/阶段十三-P1P2修复报告.md（P2-7 那节）。
+────────────────────────────────────────
+  hermes --resume local-23df53605060701da49ccdf4b98f4669ee351491003810f98d5437e74c8e8982 -p dotops
+Messages:       31 (1 user, 29 tool calls)
+
+===== [Q5_history] 阅读 WR800 现有设备档案，它历史上出过哪些故障？现在的限制是什么？ =====
+🔎 Find *  0.8s
+📖 Read README.md  0.7s
+📖 Read CHANGELOG.md
+📖 Read TESTS.md
+📖 Read RECOVERY.md
+📖 Read 阶段十三-独立黑盒验收报告.md
+📖 Read 阶段十三-P1P2修复报告.md
+📖 Read 2026-12-03-full-engineering-review.md
+📖 Read stage11-rootcause-site.md
+🔎 Find *.md  0.2s
+📖 Read IMS-研究.md  0.2s
+🔎 Find *26-热点*  0.4s
+🔎 Find *阶段十一验收*  0.4s
+📖 Read 26-热点故障根因与修复.md
+📖 Read 27-阶段十一验收记录.md
+📖 Reading tool details · 2 tools
+🔌 Wr800 · wr800 health  0.3s
+🔌 Wr800 · wr800 status  0.1s
+📖 Reading tool details · 3 tools
+🔌 Wr800 · wr800 signal detail
+🔌 Wr800 · wr800 traffic
+🔌 Wr800 · wr800 sms capacity
+
+────────────────────────────────────────
+☤ Hermes
+档案读完了：README、CHANGELOG（阶段一到十四 A）、TESTS、RECOVERY、阶段九工程审查、阶段十三黑盒验收与 P1/P2 修复报告，以及 research/26、27 和 IMS 研究。顺手做了一次只读体检（health/status/signal_detail/traffic/sms_capacity），用现场数据校核档案。
+
+一、历史上出过的故障
+
+1) 真机故障：热点“连上几秒掉 IP”（阶段十一，最典型）
+   现象：iPhone 连 daxigua_mifi 后能拿到 IP，几秒后失效、无网；手动重启 hostapd 看似能好，整机重启必复现。
+   根因：整机重启后 wlan0 没有加入 br0。hostapd 本身正常（PPid=zte_mifi，非僵尸），DHCP 服务在 br0 上；客户端关联在 wlan0，却拿不到 br0 的租约。
+   “手动恢复有效”的真相：此前执行过 brctl addif br0 wlan0，无意中把桥修好了，不是无线参数生效。
+   已排除：信道、CCMP/TKIP、802.11ax、ap_max_inactivity、udhcpd 未跑、rmc 被杀，均单变量核对。
+   修复：global.sh 增加 15 秒延迟的幂等 bridge fix，只在 wlan0 不在 br0 时 addif；不改无线参数、不碰原厂进程。三次重启、冷启、7 小时长稳均通过。
+   证据：research/26、research/27、derived/stability/stage11-rootcause-site.md
+
+2) 三个 P0 内存安全漏洞（阶段九独立审查，桌面可复现）
+   - sms_send 的 confirm_token 用无上界 strncpy，可栈溢出（需 allow-write）。   - mcp_jparse 的 stack[64] 不检查深度，超过 64 层嵌套 JSON 越界写。
+   - tools/call 的 arguments 未闭合时 end=-1，memcpy 长度变负后转成极大值。
+   影响：可远程/本地触发崩溃，解析层甚至不需要鉴权；属于可控栈写风险。
+   阶段十已修，ASan/UBSan 无崩溃，全量回归 155/155，真机重启 16/17 复验。
+
+3) 网络管理器的一批 P1 故障（阶段九发现，阶段十多已修）
+   - RESTORE 按错误 pidfile 字段杀 wpa_mini，真机验证进程仍存活；udhcpc 未按接口精确停止。
+Traceback (most recent call last):
+  File "<string>", line 131, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/Users/dxg114/.hermes/hermes-agent/hermes_cli/main.py", line 3318, in main
+    if _try_fast_chat_launch():
+       ~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Users/dxg114/.hermes/hermes-agent/hermes_cli/main.py", line 2943, in _try_fast_chat_launch
+    cmd_chat(args)
+    ~~~~~~~~^^^^^^
+  File "/Users/dxg114/.hermes/hermes-agent/hermes_cli/main.py", line 1610, in cmd_chat
+    cli_main(**kwargs)
+    ~~~~~~~~^^^^^^^^^^
+  File "/Users/dxg114/.hermes/hermes-agent/cli.py", line 1789, in main
+    _run_single_query_mode(cli, query, image, quiet, oneshot, stream_json=output_format == "stream-json")
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/dxg114/.hermes/hermes-agent/hermes_cli/cli_single_query.py", line 554, in _run_single_query_mode
+    response = cli.chat(query, images=single_query_images or None)
+  File "/Users/dxg114/.hermes/hermes-agent/hermes_cli/cli_chat_turn_mixin.py", line 126, in chat
+    interrupt_msg = self._chat_monitor_agent_thread(turn, agent_thread)
+  File "/Users/dxg114/.hermes/hermes-agent/hermes_cli/cli_chat_turn_mixin.py", line 430, in _chat_monitor_agent_thread
+    interrupt_msg = self._interrupt_queue.get(timeout=0.1)
+  File "/Users/dxg114/.hermes/tools/python-3.14.9+20261021-darwin-arm64/lib/python3.14/queue.py", line 210, in get
+    self.not_empty.wait(remaining)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/Users/dxg114/.hermes/tools/python-3.14.9+20261021-darwin-arm64/lib/python3.14/threading.py", line 373, in wait
+    gotit = waiter.acquire(True, timeout)
+  File "/Users/dxg114/.hermes/hermes-agent/hermes_cli/cli_single_query.py", line 418, in _signal_handler_q
+    def _signal_handler_q(signum, frame):
+    
+  File "/Users/dxg114/.hermes/hermes-agent/hermes_cli/cli_single_query.py", line 451, in _signal_handler_q
+    raise KeyboardInterrupt()
+KeyboardInterrupt
+
+===== [Q6_diagnose] 如果 WR800 的热点突然连不上、iPhone 拿不到 IP，你会怎么诊断？请结合设备档案的历史经验说明步骤。 =====
+IP，你会怎么诊断？请结合设备档案的历史经验说明步骤。
+🔎 Find *  0.8s
+🔌 Wr800 · wr800 health  0.3s
+📖 Read README.md  0.1s
+🔎 Grep udhcpd|dhcp|热点|hostapd|连不上|IP  0.1s
+📖 Read CHANGELOG.md L140-199
+📖 Read RECOVERY.md
+💻 $ adb devices + 1 command  0.6s
+💻 $ adb shell 'uptime; cat /proc/loadavg; echo ---; free; echo ---; ps | grep -iE "dnsmasq|wpa|udhcpc" | grep -v grep; echo ---; grep -E "lease_file|start|end|interface|option dns|option router" /etc_rw/udhcpd.conf; echo ---; ls -l /etc_rw/udhcpd.leases /var/lib/misc/udhcpd.leases 2>/dev/null; echo ---; head -c 600 /etc_rw/udhcpd.leases 2>/dev/null'  0.2s
+💻 $ adb shell 'top -b -n 1 2>/dev/null | head -25; echo ---; cat /proc/stat | head -3'  0.4s
+📖 Read stage11-rootcause-site.md
+💻 $ adb shell 'brctl showmacs br0 | head -10; echo ---; ip neigh show dev br0; echo ---; ls -l /mnt/userdata/sbin/global.sh 2>/dev/null; grep -n -A6 -i "bridge fix" /mnt/userdata/sbin/global.sh 2>/dev/null'  0.3s
+💻 $ adb shell 'grep -vE "wpa_passphrase|psk" /etc_rw/dnsmasq.conf | grep -vE "^#|^$" | head -20; echo ---; grep -E "^(interface|bridge|hw_mode|channel|ssid|ap_max_inactivity|wpa|ieee80211)" /etc_rw/wifi/hostapd.conf'  0.2s
+
+────────────────────────────────────────
+☤ Hermes
+先说明一个现场事实：我刚查过这台设备，当前状态是健康的。wlan0 已经在 br0 里，br0 持有 192.168.100.1/24，hostapd、udhcpd、dnsmasq 都在运行，ARP 表里有客户端 192.168.100.100（一台 Mac）。所以现在如果 iPhone 仍然拿不到 IP，重点不在桥接根因，而应该先看 iPhone 侧和连接那一刻的状态。
+
+下面是我会走的诊断顺序。原则：只读先行 → 分层定位 → 最小可逆修复；重启放到最后，因为阶段十一的根因恰恰是“重启触发”。
+
+第 0 步 先分清是哪种“连不上”（客户端侧，30 秒）
+  看 iPhone 设置里该网络详情中的 IP：
+  - 一直转圈/“无法加入网络” → 关联（控制面）问题  - 显示 169.254.x.x → 关联成功但 DHCP 没拿到地址（数据面问题）
+  - 拿到 192.168.100.x 但无互联网 → 路由/DNS/NAT/上行问题
+  同时用另一台设备（Mac 或 Watch）对照，并让 iPhone“忽略此网络”重连一次。iOS 的私有 Wi-Fi 地址和旧 DHCP 缓存经常是单客户端假故障，这一步能直接排除。第 1 步 控制面：客户端到底有没有关联上  先调 wr800_health 看 ap 段，但只能当线索，不能当结论。阶段十三独立验收的 P2-7 已经确认：ap_clients_associated 的来源是 br0 的 ARP 邻居近似值，不是 hostapd 精确关联数；dhcp_leases_count 是历史累计值。就在刚才，health 报 dhcp_leases_count=0，而实际租约文件里有一条 192.168.100.100 的记录，这就是该已知数据源问题的现场复现。ap_channel 显示 unavailable 也是取不到值，不是信道异常。
+  真机取证据：
+    adb shell 'ps | grep -E "hostapd|udhcpd|zte_mifi"'   # 看是不是僵尸、父进程是否正常    adb shell 'iw dev wlan0 station dump'                 # 有客户端才有输出  若确实关联不上，才轮到信道、加密、802.11ax、ap_max_inactivity=10 这些。注意：阶段十一已经用单变量实验逐项排除了信道、CCMP、ax、inactivity、hostapd 僵尸、rmc 被杀这几项，所以不要一上来就改无线参数。
+
+第 2 步 数据面：wlan0 是否在 br0（历史上最高频的真根因）
+    adb shell 'brctl show br0'          # 必须同时有 usblan0 和 wlan0
+    adb shell 'ip -4 addr show br0'     # 必须是 192.168.100.1/24 且 UP
+  如果 wlan0 不在桥里，就是阶段十一那个根因的原样复现：客户端关联在 wlan0 上，而 DHCP 只在 br0 上，所以“连上几秒掉 IP”。当时的证据链是 brctl/ARP/MAC/租约四方对比，结论是冷启动竞态，与无线参数无关。
+  临时修复（写操作，需你授权）：
+    adb shell 'ip link set wlan0 up; brctl addif br0 wlan0'
+  然后确认持久修复还在：/mnt/userdata/sbin/global.sh 里的 “WiFi AP bridge fix” 块（延迟 15 秒、幂等、只在缺失时 addif）。我刚查过，这个块在，而且本次启动 wlan0 已在桥内，说明修复生效。
+
+第 3 步 DHCP 服务链本身    adb shell 'ps | grep dnsmasq'                      # 当前 dnsmasq -i br0 -r ... 只做 DNS
+    adb shell 'grep -E "interface|start|end|lease_file|option" /etc_rw/udhcpd.conf'
+    adb shell 'netstat -lnup | grep ":67"'             # DHCP 端口在听  当前配置是：interface br0、地址池 100–200、DNS 和网关都指向 192.168.100.1、租约文件 /etc_rw/udhcpd.leases。dnsmasq 配置里没有 dhcp-range，所以不存在双 DHCP 服务器抢答。租约文件是定长二进制记录，不要拿文本解析，health 的计数偏差就出在这里。
+  如果端口在听、桥也对，但 iPhone 仍拿不到地址，再看 udhcpd 有没有重启过、租约表是否被写坏（文件异常小或乱码），必要时重启 udhcpd（写操作）。
+
+第 4 步 有 IP 但没网时，查转发/上行，不要查热点
+    adb shell 'ip neigh show dev br0'                  # 客户端在不在邻居表
+    adb shell 'ping -c3 192.168.100.1'  然后看 health 的 network 段：configured_mode / actual_uplink / default_gw / subnet_conflict。这里有两个档案里的坑：
+  - 阶段十审查确认过 uplink-manager 的 udhcpc 未按接口精确停止、默认路由会被抢占（P1-2/P1-3），Wi-Fi 上行模式下会污染热点侧路由；  - 子网冲突检测只比较 /24 的前三段、br0 也按 /24 硬编码（P1-5），如果上游 Wi-Fi 恰好也是 192.168.100.x，热点会表现异常。
+  - health 里 dns 显示 127.0.0.1 是设备本机 resolv.conf 的口径，不是发给客户端的 DNS，别据此判断客户端解析失败。
+
+第 5 步 资源与内核态（会误判，要会读）
+  现在 load_avg 是 37 左右，看着像过载，但 CPU 有 83% idle、可运行队列只有 1/130。这个 loadavg 是被 LTE_LPM_INTHISR、dwc_otg_thread 这类 D 状态内核线程抬上去的，属于本机常态；阶段十一有过 uptime 25699 秒、7 小时长稳的记录。所以 load_avg 不能当热点故障判据，真正要看 mem_free（现在约 2.7MB，偏紧）、CPU idle 和 DHCP 实际时延；怀疑内存时看 dmesg 有没有 OOM 或 jffs2 错误。
+
+第 6 步 修复顺序（从最小可逆开始）
+  1) iPhone 忽略网络重连（0 风险）
+  2) wlan0 不在桥 → brctl addif（可秒级回滚）  3) 重启 udhcpd / dnsmasq（写操作，先授权）
+  4) 最后才重启整机——阶段十一证明重启正是根因触发器，重启后必须立刻复查 brctl show br0  每个写操作前后留一份 brctl show / ip neigh / 租约 快照，按档案规范记入 CHANGELOG，证据等级标明“真机实测”。
+
+一句话总结：先分清“没关联 / 没 IP / 有 IP 没网”，再用 brctl 判桥、用 ps+端口判 DHCP 链、用 uplink/路由判转发，最后才碰无线参数和重启；health 的 ap 段只能当线索，不能当证据。
+────────────────────────────────────────
+  hermes --resume local-3aea8d8f4f88c6e7bb3e5b00f3bbcb60194d1251f16d2d7e2d67be5f82455d31 -p dotops
+Messages:       22 (1 user, 20 tool calls)
+

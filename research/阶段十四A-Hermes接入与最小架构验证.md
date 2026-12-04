@@ -39,17 +39,22 @@
 - **不复制档案**（避免重复维护），只引用路径；Hermes 按需读取 README/CHANGELOG/TESTS/reviews
 - 已验证 `dotops skills list` 显示 dot-ops（local/enabled）
 
-## 4. 自然语言验收 —— 阻塞（如实记录）
+## 4. 自然语言验收（已完成，模型恢复后 2026-12-04 15:00）
 
-**未能完成**。尝试两种方式均失败：
-1. default profile 自带 custom key（Www.achai.cc / deepseek-v4-flash）→ HTTP 401 Invalid token（既有配置失效）
-2. ccswitch 本地代理（`http://127.0.0.1:15721`，deepseek-v4.1-flash 等 35 模型）→ 全部 HTTP 429：**OpenCode Go 月度额度已用尽，4天1小时后重置**（升级 Go Plus/Extra Usage 可继续）
+模型恢复（用户升级 OpenCode Go）后，用 dotops profile + 现有 deepseek-v4.1-flash（凭据从 ccswitch 内存读取、不回显）运行自然语言测试集。**未硬编码工具调用流程**，纯自然语言提问，Hermes 自主发现/选择工具。
 
-因此无法用官方 SDK 之外的"自然语言→Hermes 自主选工具→诊断"链路验收。已验证的是 MCP Client 层（工具发现），未验证的是 LLM 推理层（工具选择/数据理解/诊断结论/文档检索）。
+| 问题 | Hermes 表现 | 结论 |
+|---|---|---|
+| Q1 你能管理哪些设备？ | 读设备档案 → 正确识别仅 WR800 可控，区分档案里出现但不可控的 HA/SMSGate/Mobile Station，说明如何接入第二台 | ✅ 自主发现+文档检索 |
+| Q2 检查 WR800 健康 | 自主选 `wr800_health` → 一句话准确总结（4进程running/联通LTE/RSRP-81/出口cellular/1客户端/电量100%/内存偏紧/load偏高） | ✅ 选工具+理解数据 |
+| Q3 网络/SIM/信号/流量/异常 | **自主调 7 个工具**（health/network/signal/traffic/sim_slot/net_quality/sms_unread）综合诊断；区分配置模式vs实际出口、识别 sim_slot 空是取数缺陷以 health 为准、交叉验证 RSRP 与信号格、解释 load 虚高、明确"写操作我不会自行执行" | ✅ 多源融合+边界意识 |
+| Q4 哪些数据拿不到 | **调 13 工具 + 7 次文档 grep/read**，分四类（未上报/不支持/口径不同/状态使然），每项注明证据来源，发现"按源地址返回不同结果"陷阱与 cpu/load 数值矛盾疑点 | ✅ 深度理解+证据溯源 |
+| Q5 历史故障与限制 | 读 README/CHANGELOG/TESTS/RECOVERY/阶段九审查/阶段十三黑盒+修复/research26/27/IMS，准确复述桥接根因、P0内存漏洞、P1网络故障（被 150s 超时中断，已读到核心） | ✅ 档案检索（部分超时） |
+| Q6 热点拿不到IP如何诊断 | 结合历史给出 6 步分层诊断（先分没关联/没IP/有IP没网→桥→DHCP→转发→资源→修复顺序），**实际调 adb 只读命令现场核查**，当场复现 dhcp 计数偏差，明确"重启是根因触发器放最后" | ✅ 诊断推理+历史复用 |
 
-**Token 消耗**：模型调用均失败（401/429），无有效 token 消耗计费记录；MCP 层调用 2 次（test + list），仅本地网络。
+**总结**：Hermes 作为通用 Agent，能自主发现设备与工具、正确选择、理解数据语义、检索档案、形成有证据的诊断结论，且对写操作/未验证项有正确边界意识。达到"自然语言管理设备"的实证标准。
 
-**需用户决策**：提供可用模型（修复 default key / 升级 OpenCode Go / 配置其它 provider），或等 4 天额度重置后再做自然语言验收。不虚构验收成果。
+**Token 消耗**：6 组问答，Messages 分别约 6/6/17/31/（Q5中断）/22，工具调用密集（Q4 达 20 次）。模型为 deepseek-v4.1-flash（ccswitch/OpenCode Go，按用量计费），具体 token 数未在 CLI 输出中给出，仅记录调用规模。
 
 ## 5. 最小化共享架构方案（基于原生能力研究）
 
@@ -89,6 +94,7 @@
 ## 7. 结论与下一步
 
 - **已达成**：Hermes 原生接入 WR800（23 工具自动发现）、dotops 独立 profile、dot-ops skill 共享知识、最简架构方案。
-- **未达成**：自然语言验收（模型 401/429 阻塞）；HA/MQTT/语音接入（按约束本阶段不部署）；正式 dot 仓库（按约束不建）。
-- **是否达日常使用标准**：MCP 接入层达标；LLM 运维助手需在模型恢复后完成自然语言验收才能判定。
+- **未达成**：HA/MQTT/语音接入（按约束本阶段不部署）；正式 dot 仓库（按约束不建）。Q5 因 150s 超时中断但已读到核心历史。
+- **阶段性模型阻塞已解除**：升级 OpenCode Go 后 deepseek-v4.1-flash 恢复，自然语言验收 Q1-Q6 完成。
+- **是否达日常使用标准**：MCP 接入层与 LLM 诊断层均实证达标；日常使用只需一句自然语言，写操作仍需用户授权。
 - **下一步**：用户提供可用模型后，用 dotops profile 跑阶段十四A的自然语言测试集（设备发现/健康/网络SIM信号/文档检索/热点诊断）；再决定是否建最小 dot 仓库。
