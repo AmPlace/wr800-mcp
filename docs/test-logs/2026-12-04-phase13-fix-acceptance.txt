@@ -12,8 +12,8 @@
 == 部署 ==
 旧二进制 MD5: ceb2cc632355368384a056f9b55b2536 (96408 B)
 备份: /mnt/userdata/micromcp.phase12.bak (md5 校验一致)
-新二进制: micromcp/out/micromcp-arm-stripped (98880 B)
-新 MD5: 8cbc948826e7bf0160f63e3a397d097c (本地=设备一致)
+新二进制: micromcp/out/micromcp-arm-stripped (99528 B)
+新 MD5: fa4358d0679fb439bfc59968ad3e5580 (本地=设备一致)
 启动参数(未变): --http --bind 192.168.100.1 --port 8082 --iface br0 --password admin --token-file /mnt/userdata/uplink/token
 进程: 单进程 micromcp, 端口 8082 可达
 
@@ -49,8 +49,16 @@ SIM 收敛: 重启瞬态 slot=1/ChinaTelecom -> slot=2/China Unicom/LTE/ppp_conn
 
 == 提交状态 ==
 micromcp 分支 fix/phase13-p1-p2: 8a56efe/58e7ab8/7114278/8cc1244 (未合并 main)
-wr800-mcp 分支 docs/phase13-fix: e3b35f2/0b5b386/690146e.../275608d (本轮未合并 main)
+wr800-mcp 分支 docs/phase13-fix: ... e6564a1 (最终) (本轮未合并 main)
 二进制不入 git (.gitignore out/)
 
 == 待办 ==
 交新独立 Agent 审查修复 + 真机复验, 通过后再合并 main
+
+== 独立审查复验（14:20）==
+新 Agent 结论: P1 全 PASS; P2-6/P2-7 PASS; P2-4/P2-5 取数源异议
+lead 复现裁决: 原厂 proc_get 按源 IP 区分返回(本机源空/外部LAN源有值), 非代码 bug
+最终修正: description/schema 改为诚实标注取数源限制, 删除过度承诺
+最终二进制 MD5: fa4358d0679fb439bfc59968ad3e5580 (99528B, 仅文本变更)
+最终 SDK 复验: 34/34 PASS; 三工具描述确认含取数源说明
+独立审查报告: out/phase13/independent_review.txt
