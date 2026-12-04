@@ -43,7 +43,7 @@ signal/traffic: MCP 与原厂 Web API 同期逐字段一致
 14:05:31 原厂 REBOOT_DEVICE 触发, 设备下线(100% 丢包)
 14:06:41 ping 恢复
 自启动 4 组件 running: goahead(708) uplink-manager(935) hostapd(1012) micromcp(1134) + udhcpd 脚本
-新二进制 MD5 重启后保持 8cbc9488
+重启时版本 MD5 为 8cbc9488（14:05 重启事件当时版本；独立审查后于 14:2x 又更新为最终 fa4358d0，见下）
 SIM 收敛: 重启瞬态 slot=1/ChinaTelecom -> slot=2/China Unicom/LTE/ppp_connected/wan_ip=10.26.246.229
 结论: 自启动/原厂热点/外置SIM/uplink-manager 无回归
 
