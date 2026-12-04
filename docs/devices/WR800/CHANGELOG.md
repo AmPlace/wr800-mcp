@@ -224,3 +224,13 @@
 - **回退**：无真机变更，disable 即可；未改路由器/设备/防火墙。
 - **未验证**：上游 dnsmasq 能力、本固件 udhcpc -h/-x、第二实例真机部署（均需设备在线）。
 - **证据**：research/31-动态地址与局域网接入.md；通用原则见 dot/AGENTS.md §8。
+
+---
+
+## 2026-12-05 · 架构收敛：HA First（离线，基于代码审计）
+
+- **决策依据**：只读审计实际源码（非报告）——uplink-manager(root/iptables/NAT/5s状态机/auto回退)与原厂API/NV直读 HA 无法替代，必须保留设备本地；MicroMCP 只读状态类工具 HA 已有 REST/MQTT 同类出口；源码不支持"设备端必须有 MCP"。
+- **决定**：MicroMCP 保留为深度诊断工程资产，不再是默认接入标准；只读状态出口逐步让位 HA；Python MCP(mcp_server.py) 与 DEPRECATED 单文件归档；bridge 保留写端点（两段确认短信 HA 无法单次完成）；uplink-manager/固件/逆向/Root/备份资产完整保留。
+- **真机只读核查**：设备在线、健康（uptime~13h），br0:8082 MicroMCP + uplink-manager + 原厂服务全在；auto 模式 Wi-Fi STA 已连 192.168.1.170。本轮未改真机。
+- **HA 侧待部署**：明天 PVE HAOS 后最小验证（Mosquitto + bridge/publisher 11实体 + Hermes homeassistant 插件 ha_get_state + device_id 唯一性 + automation→webhook）。
+- **证据**：dot `docs/HA-First-架构调整.md`；离线资产（actual_uplink 修复/trusted-uplink 入口）仍未部署。

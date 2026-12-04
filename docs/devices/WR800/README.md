@@ -24,6 +24,8 @@
 
 ## 当前架构与模块职责
 
+> **HA First（2026-12-05）**：MicroMCP 是 WR800 的深度诊断/底层直读工具与工程资产，**不再是 dot 所有设备的默认接入标准**。新设备优先 HA 官方/社区集成、HA 原生 MQTT/REST/Webhook。WR800 保留 MicroMCP 与 uplink-manager 是因为 root 底层控制、NV/内核直读和本地网络故障恢复 HA 无法替代。完整决策见 dot `docs/HA-First-架构调整.md`。
+
 ```
 WR800 设备（原厂固件，未刷机、未改 eSIM/基带）
 ├─ 原厂服务         goahead/zte_mifi/hostapd/dnsmasq（保持）
