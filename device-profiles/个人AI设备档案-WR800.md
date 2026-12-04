@@ -107,13 +107,16 @@
 | 能力评估总结 | `设备能力评估总结.md` |
 | 只读客户端/离线mock/HA配置 | `wr800/` |
 
-## 8. 阶段十三 P1/P2 修复记录（2026-12-04，待部署）
+## 8. 阶段十三 P1/P2 修复与最终验收（2026-12-04，已部署）
 
 - 基线：阶段十二 `b0298e5`（MCP 2026-07-28，23 工具）；来源：独立黑盒报告 `out/blackbox-reviews/阶段十三-独立黑盒验收报告.md`
-- 分支：`micromcp`=`fix/phase13-p1-p2`；`wr800-mcp`=`docs/phase13-fix`（未合并、未部署、未重启、未改真机）
-- 修复：P1-1 数组工具 structuredContent；P1-2 status/network 字段错位（put_fields 奇偶配对）；P1-3 header/body 版本不一致→-32020；P2-5 sms_capacity 虚构字段更正；P2-6 uplink_capabilities 伪字段（同源）；P2-7 health 热点 ARP 口径（br0）+ 指标区分；P3 net_quality fd 复用
-- P2-4 结论：signal/traffic 空值=原厂 Web cmd 白名单数据源限制（`research/08`），非代码回归，不虚构数据，仅诚实标注
-- 测试：复现 5 项 → verify 23/23 → 全量回归（22+64+11+9+44）→ 官方 SDK 严格校验通过 → ASan/UBSan 0 finding
-- 新 ARM 二进制：`micromcp/out/micromcp-arm-stripped`，98,288 B，MD5 `839786eadb89357e18b220c8b823281e`（回退 MD5 `ceb2cc632355368384a056f9b55b2536`）
-- 状态：**离线修复完成，等待 60 分钟稳定性测试结束后统一部署 + 真机官方 SDK 复验**；P2-6/P2-7 真机确认待部署后做
+- 分支：`micromcp`=`fix/phase13-p1-p2`（commit 8cc1244）；`wr800-mcp`=`docs/phase13-fix`（commit 275608d）；**均未由本轮合并 main**
+- 修复：P1-1 数组工具 structuredContent；P1-2 status/network 字段错位（put_fields 奇偶配对）；P1-3 header/body 版本不一致→-32020；P2-5 sms_capacity 字段随时序（注册后8字段/无卡单字段）；P2-6 uplink_capabilities 伪字段（同源）；P2-7 health ARP 列序 `$5→$6`（真机 ap_clients 0→1）；P3 net_quality fd 复用
+- **P2-4 定论（部署后修正）**：空值双因素——① 旧二进制 put_fields 字段错位把真值当 key（实测旧版返回 `"rssi":"-83","-83":"lte_rsrq"`）；② 黑盒 12:51 采集时 SIM 注册初期原厂瞬时空。P1-2 修复同时根治①；部署后 14:06 真机 signal/traffic 与原厂 API 逐字段一致（rssi=-81/cell_id=139566102/monthly_tx=19114725），确认修复
+- 稳定性：旧版本 60 分钟测试（12:54:43→13:54:03，实际采样 59.3min，60 样本 0 错，avg 316ms/max 640ms），证据 `out/phase13/evidence/stability.FINAL.log`
+- 测试：复现 5 项 → verify 23/23 → 全量回归（22+64+11+9+44）→ 官方 SDK 2.3.0 部署后 **34/34**（23 工具 + P1/P2 专项 + 5 写工具门控，未执行真实写操作）→ ASan/UBSan 0 finding
+- **实际部署版本**：`micromcp/out/micromcp-arm-stripped`，98,880 B，MD5 `8cbc948826e7bf0160f63e3a397d097c`，14:00 部署；回退备份 `/mnt/userdata/micromcp.phase12.bak`（MD5 `ceb2cc632355368384a056f9b55b2536`）
+- 重启验证：14:05 原厂 API 重启，14:06:41 恢复；global.sh 自启动 4 组件（micromcp/uplink-manager/hostapd/goahead/udhcpd）全 running，新二进制 MD5 保持，SIM 收敛回 slot=2 联通 LTE/ppp_connected
+- 客户端三口径（不混淆）：ARP 观测=1（br0 上 192.168.100.100 USB 网卡）、无线关联=本固件无 hostapd_cli 无法精确取、DHCP 租约=0
+- 状态：**已部署 + 官方 SDK 复验通过 + 重启无回归；待交新独立 Agent 审查复验后再合并 main**
 - 详细修复清单/根因证据/回退/复验流程：`out/blackbox-reviews/阶段十三-P1P2修复报告.md`
