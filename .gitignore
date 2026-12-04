@@ -6,3 +6,4 @@ __pycache__/
 derived/
 *.bin
 *.jpg
+.mcp-token.env

@@ -90,3 +90,11 @@
 - 7h长稳：uptime 25699s、租约留存、进程稳定（真机）
 - 全量回归 161 项通过（离线）
 - 待验证：短信收发/WiFi+短信、IMS(无接口)、VoLTE(不可行)
+
+## 阶段十二新增（2026-12-04）
+- MCP 2026-07-28 协议：server/discover、版本协商(-32022)、resultType/ttlMs/cacheScope、无 initialize(-32601)、结构化输出（真机+SDK）
+- 官方 SDK 2.3.0 黑盒真机 43/43（连续3次）：discover/list_tools/call_tool/严格 outputSchema 校验
+- 脱敏：无15位连续数字、无原始 imsi/iccid/imei 字段；imei 前6后2、imsi 前6
+- ASan/UBSan：P0 恶意输入无崩溃；mcp_appj null 结尾修复后 health 连续稳定
+- 全量 239 项（22+64+11+9+43+18+23+32+17）
+- ARM 部署 MD5 ceb2cc63，真机一致；资源：二进制 96KB、RSS 264KB

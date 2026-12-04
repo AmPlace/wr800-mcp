@@ -162,3 +162,16 @@
 - **未验证（如实）**：短信实际收发、WiFi上网同时收短信（需真实短信+批量查询）；IMS无接口且NET_IMS_CAP=0；VoLTE本设备不可行(research/22)。
 - **回滚**：删 global.sh 的 bridge fix 块；备份 global.sh.bak-pre-bridgefix / bak-pre-autoslot。
 - **证据**：research/26-热点故障根因与修复.md、research/27-阶段十一验收记录.md、derived/stability/stage11-rootcause-site.md。
+
+---
+
+## 2026-12-04 · 阶段十二：MCP 2026-07-28 协议升级与黑盒修复
+
+- **目标**：直接采用 2026-07-28 无状态协议（不保留旧兼容层），修复独立黑盒问题，补可观测性。
+- **协议升级（实质）**：移除 initialize/ping/会话；新增 server/discover；每请求 _meta 带版本；resultType/ttlMs/cacheScope；-32020/21/22；tools/call structuredContent；HTTP 仅 POST。
+- **黑盒修复**：wifi_status 畸形 JSON；mcp_appj 缺 null 结尾（间歇双引号根因）；fields string 解析；IMEI/IMSI/ICCID 脱敏（前6后2/前6）；mode_set 参数定义；扫描权限分离；23 工具真实 description/schema/outputSchema；过时状态清理；status/network 分工。
+- **可观测性**：新增 wr800_health 聚合工具（系统/进程/热点/SIM/网络/电源，真实数据源，取不到标 unavailable）。
+- **测试**：全量 239 项；官方 SDK 2.3.0 真机黑盒 43/43（连续3次稳定）；ASan/UBSan 无崩溃。
+- **部署**：ARM MD5 ceb2cc63，真机一致；二进制 68252→96408B，RSS 92→264KB（仍在预算内）。
+- **回滚**：micromcp.bak-pre-2026；新协议无旧兼容层，如需旧客户端由上层 Bridge 处理。
+- **证据**：research/28-阶段十二协议升级与黑盒修复.md。
