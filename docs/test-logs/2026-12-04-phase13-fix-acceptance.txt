@@ -1,0 +1,64 @@
+阶段十三 P1/P2 修复 - 部署后最终验收日志
+日期: 2026-12-04
+执行: 主会话（非新独立审查 Agent）
+
+== 稳定性测试（旧版本，部署前）==
+声明开始: 2026-12-04 12:54:43.794202
+声明结束: 2026-12-04 13:54:03.121656
+实际采样时长: 12:54:44 -> 13:54:03 = 约 59.3 分钟（按日志时间戳，非设备 uptime）
+样本: 60 ok / 0 err; avg_lat=316ms max_lat=640ms; inconsistent=0
+证据: out/phase13/evidence/stability.FINAL.log
+
+== 部署 ==
+旧二进制 MD5: ceb2cc632355368384a056f9b55b2536 (96408 B)
+备份: /mnt/userdata/micromcp.phase12.bak (md5 校验一致)
+新二进制: micromcp/out/micromcp-arm-stripped (99528 B)
+新 MD5: fa4358d0679fb439bfc59968ad3e5580 (本地=设备一致)
+启动参数(未变): --http --bind 192.168.100.1 --port 8082 --iface br0 --password admin --token-file /mnt/userdata/uplink/token
+进程: 单进程 micromcp, 端口 8082 可达
+
+== 官方 MCP SDK 2.3.0 黑盒验收（部署后）==
+脚本: out/phase13/acceptance_sdk.py
+结果: 34 passed, 0 failed
+- discover 2026-07-28 / tools/list 23 / 23 名称精确 / 描述+schema 齐全
+- 18 个只读工具真实调用，严格 outputSchema 校验无异常
+- P1-1 sms_list/wifi_profiles structuredContent=list
+- P1-2 status 无字段错位
+- P2-5 sms_capacity 字段在 schema 内（真机注册后返回 8 字段真实值）
+- 5 个写工具（network_scan/sms_send_preview/sms_send/uplink_mode_set/wifi_scan）仅门控验证: 全部 isError=true，未执行真实操作
+
+== 重点数据核对==
+signal/traffic: MCP 与原厂 Web API 同期逐字段一致
+  rssi=-81 lte_rsrp=-81 cell_id=139566102 tac=24122
+  monthly_tx_bytes=19114725 monthly_rx_bytes=336193784
+  结论: P2-4 根因为旧二进制字段错位(值当key)+采集时SIM注册瞬态; P1-2修复根治
+客户端三口径:
+  ARP 观测(ap_clients_associated)=1 -> /proc/net/arp br0 192.168.100.100 (USB网卡,非Wi-Fi)
+  无线关联 = 本固件无 hostapd_cli, MCP 无法精确提供, description 已标注
+  DHCP 租约(dhcp_leases_count)=0 -> 租约文件无有效租约
+  P2-7: ap_clients awk 列序 $5(Mask)->$6(Device), 真机 0->1 确认
+能力/单位/空值/命名: 4 unverified 标记合理; 单位(ms/pct/bytes/dBm)一致; 空值语义(unavailable/空串/缺省)一致; net_quality.packet_loss_pct 已在 description 澄清为 TCP connect 失败率
+
+== 重启自启动回归==
+14:05:31 原厂 REBOOT_DEVICE 触发, 设备下线(100% 丢包)
+14:06:41 ping 恢复
+自启动 4 组件 running: goahead(708) uplink-manager(935) hostapd(1012) micromcp(1134) + udhcpd 脚本
+重启时版本 MD5 为 8cbc9488（14:05 重启事件当时版本；独立审查后于 14:2x 又更新为最终 fa4358d0，见下）
+SIM 收敛: 重启瞬态 slot=1/ChinaTelecom -> slot=2/China Unicom/LTE/ppp_connected/wan_ip=10.26.246.229
+结论: 自启动/原厂热点/外置SIM/uplink-manager 无回归
+
+== 提交状态 ==
+micromcp 分支 fix/phase13-p1-p2: 8a56efe/58e7ab8/7114278/8cc1244 (未合并 main)
+wr800-mcp 分支 docs/phase13-fix: ... e6564a1 (最终) (本轮未合并 main)
+二进制不入 git (.gitignore out/)
+
+== 待办 ==
+交新独立 Agent 审查修复 + 真机复验, 通过后再合并 main
+
+== 独立审查复验（14:20）==
+新 Agent 结论: P1 全 PASS; P2-6/P2-7 PASS; P2-4/P2-5 取数源异议
+lead 复现裁决: 原厂 proc_get 按源 IP 区分返回(本机源空/外部LAN源有值), 非代码 bug
+最终修正: description/schema 改为诚实标注取数源限制, 删除过度承诺
+最终二进制 MD5: fa4358d0679fb439bfc59968ad3e5580 (99528B, 仅文本变更)
+最终 SDK 复验: 34/34 PASS; 三工具描述确认含取数源说明
+独立审查报告: out/phase13/independent_review.txt
