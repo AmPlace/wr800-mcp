@@ -175,3 +175,14 @@
 - **部署**：ARM MD5 ceb2cc63，真机一致；二进制 68252→96408B，RSS 92→264KB（仍在预算内）。
 - **回滚**：micromcp.bak-pre-2026；新协议无旧兼容层，如需旧客户端由上层 Bridge 处理。
 - **证据**：research/28-阶段十二协议升级与黑盒修复.md。
+
+---
+
+## 2026-12-04 · 阶段十四 A：Hermes 接入与最小化架构验证
+
+- **目标**：验证 Hermes 作为 dot 长期运维助手；建立最简通用自动化基础。
+- **已验证（真机/CLI）**：Hermes v0.23.1；建立独立 dotops profile（保留 default）；原生 MCP Client 接入 WR800（Connected 365ms、23 工具自动发现、Bearer 脱敏）；创建 dot-ops skill + auto_load（设备档案按需引用，最小共享）；原生能力源码研究（MCP/Profile/Skills/Memory/Cron/Gateway/kanban/codex-runtime）。
+- **阻塞（如实）**：自然语言验收未完成——default custom key 401、ccswitch 代理 OpenCode Go 月额度 429（4天后重置）。MCP 层验证通过，LLM 推理层未验证；无有效 token 消耗。
+- **架构结论**：Hermes 原生覆盖 MCP/Profile/Skills/Memory/分发/备份；HA 覆盖设备状态；Git+少量配置覆盖工程规则与档案；可取消自研同步/配置生成/manifest 系统；需少量脚本的仅 MQTT 桥接与异构 Agent 胶水。
+- **约束遵守**：未改 WR800 主体/配置/状态，未建正式 dot 仓库，未部署 HA/MQTT，未回显凭据。
+- **证据**：research/阶段十四A-Hermes接入与最小架构验证.md。
