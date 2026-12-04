@@ -84,6 +84,15 @@
 - `codex-runtime migrate` 把 WR800 MCP 同步给 Codex
 - 用户日常：只需自然语言提问；写操作（发短信/切网/重启）需明确授权
 
+## 附：Telegram 接入（2026-12-04 追加，已打通）
+
+- 用户提供的 Telegram Bot Token（@amphmsbot）写入 dotops/.env（不回显、不入库），Telegram API getMe 验证有效
+- Hermes gateway 机制：一个 host 一个 gateway，multiplex 所有 profile；从 default profile 安装 launchd 用户服务（install --start-now --start-on-login），非 system 级、开机自启+崩溃重启
+- Telegram 配对：hermes -p dotops pairing approve telegram <码> → 授权授权用户，白名单存配对存储（非 .env），更安全
+- 修复链路：初次 bot 回 401（dotops 持久化 model 仍是失效的 Www.achai.cc key）→ 把 ccswitch 本地代理 http://127.0.0.1:15721/v1 + deepseek-v4.1-flash + ${CCSWITCH_KEY} 写进 dotops config.yaml 与 .env → 重启 gateway → telegram connected
+- 端到端真机验证：Telegram 发"检查 WR800 健康状态"→ bot 准确回复（4进程 running、SIM2 联通 LTE、RSRP -82、出口 cellular、1 客户端、电量100%、uptime≈3.4h、内存2.7MB/22MB、load 37），并自主提出 load 口径疑点与生态组件建档建议
+- 安全：token/配对码/用户 id 不回显、不写报告正文、不入库；白名单限制仅授权用户可用 bot
+
 ## 6. 安全问题
 
 - Token 存 dotops/.env（`${WR800_TOKEN}` 引用），CLI 显示 `***`，未回显、未入日志/仓库
