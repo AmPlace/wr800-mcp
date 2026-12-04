@@ -1,0 +1,415 @@
+{
+  "readonly_tools": [
+    "wr800_capabilities",
+    "wr800_device_info",
+    "wr800_status",
+    "wr800_network",
+    "wr800_signal_detail",
+    "wr800_sms_list",
+    "wr800_sms_capacity",
+    "wr800_sms_unread",
+    "wr800_traffic",
+    "wr800_sim_slot",
+    "wr800_net_quality",
+    "uplink_status",
+    "uplink_capabilities",
+    "wifi_scan_results",
+    "wifi_status",
+    "wifi_profiles",
+    "uplink_mode_get",
+    "wr800_health"
+  ],
+  "results": {
+    "wr800_capabilities": {
+      "structuredContent": {
+        "tools": [
+          {
+            "name": "wr800_capabilities",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_device_info",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_status",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_network",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_signal_detail",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_sms_list",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_sms_capacity",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_sms_unread",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_traffic",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_sim_slot",
+            "capability": "unverified"
+          },
+          {
+            "name": "wr800_network_scan",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_net_quality",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_sms_send_preview",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_sms_send",
+            "capability": "verified"
+          },
+          {
+            "name": "uplink_status",
+            "capability": "verified"
+          },
+          {
+            "name": "uplink_capabilities",
+            "capability": "verified"
+          },
+          {
+            "name": "wifi_scan_results",
+            "capability": "unverified"
+          },
+          {
+            "name": "wifi_status",
+            "capability": "verified"
+          },
+          {
+            "name": "wifi_profiles",
+            "capability": "verified"
+          },
+          {
+            "name": "uplink_mode_get",
+            "capability": "verified"
+          },
+          {
+            "name": "uplink_mode_set",
+            "capability": "verified"
+          },
+          {
+            "name": "wr800_health",
+            "capability": "unverified"
+          },
+          {
+            "name": "wifi_scan",
+            "capability": "unverified"
+          }
+        ],
+        "unsupported": [
+          "at_passthrough",
+          "neighboring_cell",
+          "lte_ca",
+          "band_web",
+          "id_sendat",
+          "pcmdb",
+          "zcellinfo",
+          "web_shell"
+        ],
+        "note": "verified=真机或黑盒实测; unverified=接口存在但未实测/当前不可用; unsupported=无Web API; auto_fallback=verified(阶段十一断vxd实测回退); identity=IMEI前6后2、IMSI/ICCID仅前6; wifi_scan=写工具(主动), wifi_scan_results=只读缓存"
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_device_info": {
+      "structuredContent": {
+        "cr_version": "MZ32SA_CN_XX_TH_P42U14_W_03_20230926",
+        "wa_version": "",
+        "hw_version": "",
+        "imei": "865025*******50",
+        "sim_imsi_prefix": "unavailable",
+        "iccid_prefix": "unavailable",
+        "msisdn": ""
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_status": {
+      "structuredContent": {
+        "loginfo": "",
+        "cr_version": "MZ32SA_CN_XX_TH_P42U14_W_03_20230926",
+        "MZ32SA_CN_XX_TH_P42U14_W_03_202": "wa_version",
+        "wa_version": "",
+        "hw_version": "",
+        "modem_main_state": "modem_init_complete",
+        "modem_init_complete": "network_type",
+        "network_type": "LTE",
+        "LTE": "sub_network_type",
+        "sub_network_type": "",
+        "network_provider": "",
+        "signalbar": "5",
+        "5": "ppp_status",
+        "ppp_status": "ppp_connected",
+        "ppp_connected": "wan_ipaddr",
+        "wan_ipaddr": "",
+        "battery_vol_percent": "",
+        "battery_charging": "0",
+        "0": "wifi_cur_state",
+        "wifi_cur_state": "",
+        "sms_unread_num": "",
+        "sim_imsi": "460017"
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_network": {
+      "structuredContent": {
+        "network_type": "network_type",
+        "sub_network_type": "sub_network_type",
+        "network_provider": "",
+        "modem_main_state": "modem_init_complete",
+        "ppp_status": "ppp_status",
+        "wan_ipaddr": "wan_ipaddr",
+        "signalbar": "5",
+        "simcard_roam": ""
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_signal_detail": {
+      "structuredContent": {
+        "rssi": "",
+        "rscp": "",
+        "lte_rsrp": "",
+        "lte_rsrq": "",
+        "lte_snr": "",
+        "cell_id": "",
+        "lte_pci": "",
+        "lte_sinr": "",
+        "lte_earfcn": "",
+        "tac_code": "",
+        "global_cell_id": "",
+        "cell_id_list": ""
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_sms_capacity": {
+      "structuredContent": {
+        "sms_capacity_info": ""
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_sms_unread": {
+      "structuredContent": {
+        "sms_unread_num": ""
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_traffic": {
+      "structuredContent": {
+        "realtime_tx_bytes": "",
+        "realtime_rx_bytes": "",
+        "monthly_tx_bytes": "",
+        "monthly_rx_bytes": "",
+        "date_month": "",
+        "traffic_alined_delta": ""
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_sim_slot": {
+      "structuredContent": {
+        "simcard_type": "",
+        "esimSlot": "",
+        "sim_slot": ""
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_net_quality": {
+      "structuredContent": {
+        "avg_latency_ms": 62.1,
+        "packet_loss_pct": 66.7,
+        "scope": "external"
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "uplink_status": {
+      "structuredContent": {
+        "mode": "cellular-only",
+        "sta_connected": 0,
+        "sta_ip": "0.0.0.0",
+        "sta_ssid": "",
+        "nat_active": 0,
+        "probe_ok": 0,
+        "probe_fail": 0,
+        "gw": "",
+        "dns": "",
+        "subnet": "",
+        "conflict": 0,
+        "capability": "verified"
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "uplink_capabilities": {
+      "structuredContent": {
+        "modes": [
+          "cellular-only",
+          "wifi-only",
+          "auto"
+        ],
+        "wifi_sta": true,
+        "ap_sta_concurrent": true,
+        "wisp_nat": true,
+        "auto_fallback": "verified",
+        "unverified-no-sim": "capability",
+        "capability": "mixed"
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wifi_scan_results": {
+      "structuredContent": {
+        "available": false,
+        "reason": "scan-not-available",
+        "capability": "unverified"
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wifi_status": {
+      "structuredContent": {
+        "interface": "wlan0-vxd",
+        "connected": 0,
+        "ip": "0.0.0.0",
+        "ssid": ""
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "uplink_mode_get": {
+      "structuredContent": {
+        "mode": "cellular-only"
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    },
+    "wr800_health": {
+      "structuredContent": {
+        "system": {
+          "cpu_usage": 0.0,
+          "mem_total_kb": 22072,
+          "mem_free_kb": 3288,
+          "uptime_s": 526,
+          "load_avg": "37.56 30.98 16.18"
+        },
+        "processes": {
+          "micromcp": "running",
+          "uplink-manager": "running",
+          "hostapd": "running",
+          "udhcpd": "running"
+        },
+        "ap": {
+          "ap_ssid": "daxigua_mifi",
+          "ap_channel": "unavailable",
+          "ap_clients_associated": 0,
+          "dhcp_leases_count": 0
+        },
+        "sim": {
+          "sim_slot": 2,
+          "sim_select_policy": "manual (autoswitch=0, used_connected_flag=0)",
+          "sim_detected": true,
+          "operator": "unavailable",
+          "network_type": "LTE",
+          "rsrp": "unavailable"
+        },
+        "network": {
+          "configured_mode": "cellular-only",
+          "actual_uplink": "cellular",
+          "default_gw": "10.33.189.47",
+          "dns": "127.0.0.1",
+          "subnet_conflict": false
+        },
+        "power": {
+          "battery_percent": "unavailable",
+          "charging": false
+        }
+      },
+      "isError": false,
+      "content_type": [
+        "text"
+      ],
+      "schema_valid": true
+    }
+  },
+  "errors": [
+    {
+      "tool": "wr800_sms_list",
+      "error": "RuntimeError: Tool wr800_sms_list has an output schema but did not return structured content"
+    },
+    {
+      "tool": "wifi_profiles",
+      "error": "RuntimeError: Tool wifi_profiles has an output schema but did not return structured content"
+    }
+  ]
+}
