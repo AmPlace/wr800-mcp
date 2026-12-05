@@ -1,0 +1,13 @@
+# wr800-mqtt-agent 配置示例（全部占位符，无真实凭据）
+# 部署时复制到设备 userdata，填真实值，权限 600。绝不入库。
+BROKER_HOST=<NAS_LAN_IP>
+BROKER_PORT=1883
+MQTT_USERNAME=<mqtt_user>
+MQTT_PASSWORD=<mqtt_password>
+DEVICE_ID=wr800_mz32sa_01
+DISCOVERY_PREFIX=homeassistant
+REPORT_INTERVAL=30
+# TLS（可选，取决于设备端 TLS 方案）
+TLS_ENABLED=0
+TLS_CA=<path_to_ca_pem>
+TLS_INSECURE=0
